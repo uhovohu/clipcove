@@ -19,9 +19,8 @@ Nook 是 [Maccy](https://github.com/p0deje/Maccy) 的私有副本，自己编译
 - 滚动条保持系统默认
 
 **改名和外观**
-- 应用名 Nook，Bundle ID `com.uhovohu.Nook`；模块名、target、scheme、文件夹仍叫 Maccy，方便合并上游
+- 应用名 Nook，Bundle ID `com.uhovohu.Nook`；模块名、target、scheme、文件夹仍叫 Maccy
 - 应用图标在 `Maccy/Assets.xcassets/AppIcon.appiconset`；菜单栏默认图标是系统符号 `archivebox`
-- 删掉的功能 `.strings` 文案没删，以免合并上游时冲突
 
 **更新**
 - Sparkle 自动更新已去掉：不链接 Sparkle、没有检查更新入口、`Info.plist` 没有更新地址。工程里的 Sparkle 包引用还在，没用到
@@ -43,17 +42,9 @@ Nook 是 [Maccy](https://github.com/p0deje/Maccy) 的私有副本，自己编译
 - 设置：容器内 `Data/Library/Preferences/com.uhovohu.Nook.plist`
 - 从 Maccy 迁移过一次（历史库和设置）；Maccy 的旧容器 `~/Library/Containers/org.p0deje.Maccy/` 留作备份
 
-## 跟进上游新版
+## 上游
 
-1. `git fetch upstream --tags`
-2. `git merge <新版本标签>`，例如 `git merge 2.9.0`
-3. 解决冲突，重点看：
-   - `Maccy/AppDelegate.swift`、`Maccy/Observables/Popup.swift`、`Maccy/Observables/SlideoutController.swift`、`Maccy/Views/SlideoutView.swift`、`Maccy/Views/ContentView.swift`
-   - 上游改了 `FloatingPanel.swift`、`PopupPosition.swift`：这两个文件 Nook 已删，把上游改动的意思搬进 `PopupPopover.swift`，或者确认不需要
-   - `project.pbxproj`：Bundle ID、`PRODUCT_NAME = Nook`、`PRODUCT_MODULE_NAME = Maccy`、不链接 Sparkle
-   - 新增的 `.strings` 里出现的「Maccy」改成「Nook」
-4. `./build-app.sh --install`，试一遍：弹出、搜索、选中复制、粘贴、预览
-5. commit + push
+- 不再合并上游 Maccy 的新版本，Nook 独立维护；`upstream` 远程只留作查阅原版代码
 
 ## 已知问题
 
