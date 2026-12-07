@@ -43,6 +43,12 @@ struct HistoryItemView: View {
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
+    .previewRowAnchor(
+      selectionId: item.id,
+      // Only this row's own flag: reading the navigator here makes every row
+      // re-render on selection updates, which cancels the click in progress.
+      isActive: item.isSelected
+    )
     .onAppear {
       item.ensureThumbnailImage()
     }

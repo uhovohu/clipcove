@@ -2,65 +2,26 @@ import AppKit
 import Defaults
 import SwiftUI
 
-private final class PreviewRowAnchorView: NSView {
-  var selectionId: UUID
-
-  init(selectionId: UUID) {
-    self.selectionId = selectionId
-    super.init(frame: .zero)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-
-  override func hitTest(_ point: NSPoint) -> NSView? {
-    nil
-  }
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    notifyAnchorChange()
-  }
-
-  override func setFrameOrigin(_ newOrigin: NSPoint) {
-    super.setFrameOrigin(newOrigin)
-    notifyAnchorChange()
-  }
-
-  override func setFrameSize(_ newSize: NSSize) {
-    super.setFrameSize(newSize)
-    notifyAnchorChange()
-  }
-
-  override func layout() {
-    super.layout()
-    notifyAnchorChange()
-  }
-
-  private func notifyAnchorChange() {
-    if window != nil {
-      AppState.shared.preview.registerSelectedRowView(self, selectionId: selectionId)
-    } else {
-      AppState.shared.preview.unregisterSelectedRowView(self)
-    }
-  }
-}
-
-private struct PreviewRowAnchorRepresentable: NSViewRepresentable {
-  let selectionId: UUID
-
-  func makeNSView(context: Context) -> PreviewRowAnchorView {
-    PreviewRowAnchorView(selectionId: selectionId)
-  }
-
-  func updateNSView(_ nsView: PreviewRowAnchorView, context: Context) {
-    if nsView.selectionId != selectionId {
-      nsView.selectionId = selectionId
-    }
-    if nsView.window != nil {
-      AppState.shared.preview.registerSelectedRowView(nsView, selectionId: selectionId)
+extension View {
+  // Tells the preview bubble where the selected row is. Pure SwiftUI on
+  // purpose: an AppKit view inside a row stops the row's tap from firing.
+  func previewRowAnchor(selectionId: UUID, isActive: Bool) -> some View {
+    background {
+      if isActive {
+        GeometryReader { proxy in
+          let frame = proxy.frame(in: .global)
+          Color.clear
+            .onAppear {
+              AppState.shared.preview.selectedRowFrameDidChange(frame, selectionId: selectionId)
+            }
+            .onChange(of: frame) { _, newFrame in
+              AppState.shared.preview.selectedRowFrameDidChange(newFrame, selectionId: selectionId)
+            }
+            .onDisappear {
+              AppState.shared.preview.selectedRowDidDisappear(selectionId: selectionId)
+            }
+        }
+      }
     }
   }
 }
@@ -111,10 +72,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   @Default(.showApplicationIcons) private var showIcons
   @Environment(AppState.self) private var appState
   @Environment(ModifierFlags.self) private var modifierFlags
-
-  private var isPreviewAnchorRow: Bool {
-    isSelected && selectionId == appState.navigator.leadSelection
-  }
 
   var body: some View {
     HStack(spacing: 0) {
@@ -188,15 +145,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       isSelected ? Popup.selectionColor : .white.opacity(0.001),
       in: .rect(cornerRadius: Popup.cornerRadius, style: .continuous)
     )
-    .background(alignment: .leading) {
-      if isPreviewAnchorRow {
-        // Zero-width strip: the preview only needs the row's vertical position,
-        // and an NSView over the row would swallow the click on it.
-        PreviewRowAnchorRepresentable(selectionId: selectionId)
-          .frame(width: 0)
-          .allowsHitTesting(false)
-      }
-    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])

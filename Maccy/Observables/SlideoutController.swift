@@ -73,12 +73,12 @@ class SlideoutController {
     popoverController.updateSizeIfNeeded(mainHeight: mainHeight)
   }
 
-  func registerSelectedRowView(_ view: NSView, selectionId: UUID) {
-    popoverController.registerSelectedRowView(view, selectionId: selectionId)
+  func selectedRowFrameDidChange(_ frame: CGRect, selectionId: UUID) {
+    popoverController.selectedRowFrameDidChange(frame, selectionId: selectionId)
   }
 
-  func unregisterSelectedRowView(_ view: NSView) {
-    popoverController.unregisterSelectedRowView(view)
+  func selectedRowDidDisappear(selectionId: UUID) {
+    popoverController.selectedRowDidDisappear(selectionId: selectionId)
   }
 
   func registerScrollView(_ scrollView: NSScrollView) {
@@ -134,12 +134,12 @@ class SlideoutController {
 @MainActor
 private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   private enum PositioningTarget {
-    case row(rect: NSRect, rowView: NSView, selectionId: UUID)
+    case row(rect: NSRect, selectionId: UUID)
     case listMidpoint(rect: NSRect)
 
     var rect: NSRect {
       switch self {
-      case let .row(rect, _, _), let .listMidpoint(rect):
+      case let .row(rect, _), let .listMidpoint(rect):
         return rect
       }
     }
@@ -148,14 +148,14 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   private let onClose: () -> Void
   private var popover: NSPopover?
 
-  private weak var selectedRowView: NSView?
+  // Selected row frame in the main SwiftUI hierarchy's global space.
+  private var selectedRowFrame: CGRect?
   private var selectedRowId: UUID?
   private weak var scrollView: NSScrollView?
 
   private var currentPositioningRect: NSRect?
   private var targetPositioningRect: NSRect?
   private var lastTargetWasRow = false
-  private weak var lastPositionedRowView: NSView?
   private var lastPositionedRowId: UUID?
 
   private var displayLink: CADisplayLink?
@@ -281,23 +281,19 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     updatePosition(fromScroll: false)
   }
 
-  func registerSelectedRowView(_ view: NSView, selectionId: UUID) {
-    guard let mainWindow = AppState.shared.appDelegate?.popover.window,
-          view.window === mainWindow,
-          selectionId == AppState.shared.navigator.leadSelection else {
-      return
-    }
-
-    selectedRowView = view
+  func selectedRowFrameDidChange(_ frame: CGRect, selectionId: UUID) {
+    guard selectionId == AppState.shared.navigator.leadSelection else { return }
+    selectedRowFrame = frame
     selectedRowId = selectionId
-    if isShown && view.bounds.height > 0 {
-      updatePosition(fromScroll: false)
+    if isShown && frame.height > 0 {
+      // The same row moving (scrolling, layout) follows directly; a new row animates.
+      updatePosition(fromScroll: lastTargetWasRow && lastPositionedRowId == selectionId)
     }
   }
 
-  func unregisterSelectedRowView(_ view: NSView) {
-    guard selectedRowView === view else { return }
-    selectedRowView = nil
+  func selectedRowDidDisappear(selectionId: UUID) {
+    guard selectedRowId == selectionId else { return }
+    selectedRowFrame = nil
     selectedRowId = nil
     if isShown {
       updatePosition(fromScroll: false)
@@ -392,11 +388,10 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
     let target = resolveTarget(in: mainView)
     switch target {
-    case let .row(rect, rowView, selectionId):
+    case let .row(rect, selectionId):
       cancelMidpointFallback()
       let isContinuousVisibleScroll = fromScroll
         && lastTargetWasRow
-        && lastPositionedRowView === rowView
         && lastPositionedRowId == selectionId
       recordTargetMetadata(target)
       movePositioningRect(to: rect, in: mainView, popover: popover, animate: !isContinuousVisibleScroll)
@@ -444,13 +439,11 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
   private func recordTargetMetadata(_ target: PositioningTarget) {
     switch target {
-    case let .row(_, rowView, selectionId):
+    case let .row(_, selectionId):
       lastTargetWasRow = true
-      lastPositionedRowView = rowView
       lastPositionedRowId = selectionId
     case .listMidpoint:
       lastTargetWasRow = false
-      lastPositionedRowView = nil
       lastPositionedRowId = nil
     }
   }
@@ -458,17 +451,21 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   private func resolveTarget(in mainView: NSView) -> PositioningTarget {
     let leadSelection = AppState.shared.navigator.leadSelection
     if let leadSelection,
-       let rowView = selectedRowView,
+       let rowFrame = selectedRowFrame,
        selectedRowId == leadSelection,
-       rowView.window === mainView.window,
-       rowView.bounds.height > 0 {
-      let rowRect = rowView.convert(rowView.bounds, to: mainView)
-      let clipBounds: NSRect
-      if let clipView = rowView.enclosingScrollView?.contentView {
-        clipBounds = clipView.convert(clipView.bounds, to: mainView)
-          .intersection(mainView.bounds)
-      } else {
-        clipBounds = mainView.bounds
+       rowFrame.height > 0 {
+      // SwiftUI's global space is the window (top-left origin), which in a
+      // popover also includes the arrow above the content.
+      let windowHeight = mainView.window?.frame.height ?? mainView.bounds.height
+      let rowInWindow = NSRect(x: rowFrame.minX, y: windowHeight - rowFrame.maxY,
+                               width: rowFrame.width, height: rowFrame.height)
+      let rowRect = mainView.convert(rowInWindow, from: nil)
+      // Rows scroll under the header and category bar; only the part below them is visible.
+      let topInset = AppState.shared.popup.headerHeight + AppState.shared.popup.categoryHeight
+      var clipBounds = mainView.bounds
+      clipBounds.size.height = max(0, clipBounds.height - topInset)
+      if mainView.isFlipped {
+        clipBounds.origin.y = topInset
       }
 
       let visibleRowRect = rowRect.intersection(clipBounds)
@@ -482,7 +479,7 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
           ),
           in: mainView
         )
-        return .row(rect: rect, rowView: rowView, selectionId: leadSelection)
+        return .row(rect: rect, selectionId: leadSelection)
       }
     }
 
@@ -520,7 +517,9 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     let minY = bounds.minY
     let maxY = bounds.maxY - height
     let y = min(max(rect.origin.y, minY), maxY)
-    return NSRect(x: bounds.minX, y: y, width: bounds.width, height: height)
+    // A 1 pt strip on the leading edge: the arrow only needs the vertical span,
+    // and a positioning rect covering the row stops that row taking clicks.
+    return NSRect(x: bounds.minX, y: y, width: 1, height: height)
   }
 
   private func movePositioningRect(
@@ -670,7 +669,6 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     currentPositioningRect = nil
     targetPositioningRect = nil
     lastTargetWasRow = false
-    lastPositionedRowView = nil
     lastPositionedRowId = nil
   }
 }

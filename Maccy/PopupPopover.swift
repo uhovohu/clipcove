@@ -11,7 +11,6 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   private var isClosingProgrammatically = false
   private var closedByStatusButtonAt: CFTimeInterval = 0
   private var outsideClickMonitor: Any?
-  private var mainClickMonitor: Any?
   // True from show() until popoverDidShow (the grow animation).
   private(set) var isShowAnimating = false
   private var afterShowAction: (() -> Void)?
@@ -237,17 +236,6 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   // activate its app) never reach the transient popover, so watch for them.
   private func startOutsideClickMonitor() {
     stopOutsideClickMonitor()
-    // When the preview bubble holds key, AppKit would spend the first click on
-    // the list just making this window key. Make it key before the click is
-    // dispatched so a row copies on the first click, as without the preview.
-    mainClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-      MainActor.assumeIsolated {
-        if let window = self?.window, event.window === window, !window.isKeyWindow {
-          window.makeKey()
-        }
-      }
-      return event
-    }
     outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
     ) { [weak self] _ in
@@ -270,10 +258,6 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   }
 
   private func stopOutsideClickMonitor() {
-    if let mainClickMonitor {
-      NSEvent.removeMonitor(mainClickMonitor)
-      self.mainClickMonitor = nil
-    }
     if let outsideClickMonitor {
       NSEvent.removeMonitor(outsideClickMonitor)
       self.outsideClickMonitor = nil
