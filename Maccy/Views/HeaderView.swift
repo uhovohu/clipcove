@@ -442,10 +442,12 @@ struct HeaderView: View {
             }
           } label: {
             // Off: outline. On with nothing checked: grey filled. Something checked: blue with a white tick.
-            if appState.isMultiSelecting && !appState.checkedIDs.isEmpty {
-              HeaderIcon(name: "checkmark.square.fill", color: .white, secondaryColor: .accentColor)
-            } else {
-              HeaderIcon(name: appState.isMultiSelecting ? "checkmark.square.fill" : "checkmark.square")
+            Group {
+              if appState.isMultiSelecting && !appState.checkedIDs.isEmpty {
+                HeaderIcon(name: "checkmark.square.fill", color: .white, secondaryColor: .accentColor)
+              } else {
+                HeaderIcon(name: appState.isMultiSelecting ? "checkmark.square.fill" : "checkmark.square")
+              }
             }
             .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
           }
