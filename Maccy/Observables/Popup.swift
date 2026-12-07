@@ -33,20 +33,20 @@ class Popup {
   static let headerButtonCornerRadius: CGFloat = 6
   static let headerButtonWidth: CGFloat = 24
   static let headerIconColor = Color.secondary
-  static let searchIconSize: CGFloat = 13
   static let searchFontSize: CGFloat = 13.5
   // Optical size and vertical nudge per header/toolbar symbol, so every icon
   // reads about 14pt tall on one center line (measured from rendered ink).
   static let iconOptics: [String: (size: CGFloat, dy: CGFloat)] = [
-    "text.viewfinder": (14.5, 0),
-    "square.and.pencil": (14.5, -1.6),
-    "pin": (13, 1.25),
-    "pin.slash": (13, 1.25),
-    "trash": (12.6, 0),
+    "text.viewfinder": (14, 0),
+    "square.and.pencil": (14.25, -1.1),
+    "pin": (12.75, 1),
+    "pin.slash": (12.75, 1),
+    "trash": (12.6, -0.25),
     "stop": (14, 0),
-    "rectangle.leadinghalf.inset.filled": (14, 0),
-    "rectangle.trailinghalf.inset.filled": (14, 0),
+    "rectangle.leadinghalf.inset.filled": (13.75, 0.5),
+    "rectangle.trailinghalf.inset.filled": (13.75, 0.5),
     "line.3.horizontal.decrease": (16, 0),
+    "magnifyingglass": (13, 0.5),
   ]
 
   enum FilterPanel {

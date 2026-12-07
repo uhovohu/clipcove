@@ -14,7 +14,8 @@ struct SlideoutView<Content: View, Slideout: View>: View {
     .frame(width: controller.slideoutWidth, alignment: .leading)
     .frame(maxHeight: .infinity, alignment: .top)
     .overlay(alignment: controller.placement == .left ? .trailing : .leading) {
-      TunedDivider(.slideoutVertical)
+      Divider()
+        .padding(.vertical, Popup.verticalPadding)
     }
   }
 

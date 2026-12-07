@@ -10,7 +10,8 @@ struct SlideoutContentView: View {
         .padding(.trailing, Popup.headerTrailingPadding)
         .frame(height: Popup.headerHeight)
 
-      TunedDivider(.previewToolbarBottom)
+      // Continues the line under the search row across the preview pane.
+      Divider()
 
       content
         .padding(.horizontal)

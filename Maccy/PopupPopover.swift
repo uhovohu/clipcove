@@ -9,6 +9,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
 
   private var previousApplication: NSRunningApplication?
   private var isClosingProgrammatically = false
+  private var closedByStatusButtonAt: CFTimeInterval = 0
 
   var isPresented: Bool {
     popover.isShown
@@ -39,7 +40,8 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   func toggle(height: CGFloat) {
     if isPresented {
       close()
-    } else {
+    } else if CACurrentMediaTime() - closedByStatusButtonAt > 0.3 {
+      // Skip the mouse-up of the click that just closed the popover.
       open(height: height)
     }
   }
@@ -97,10 +99,13 @@ class PopupPopover: NSObject, NSPopoverDelegate {
       return false
     }
 
-    // Let statusBarButton's action toggle/close so clicking the icon while open
-    // does not close on mouseDown and immediately reopen on mouseUp.
+    // A left click on the icon closes right away (toggle() then ignores its
+    // mouse-up); a right click is left to the status item's menu.
     if isClickOnStatusBarButton() {
-      return false
+      if isRightMouseDown {
+        return false
+      }
+      closedByStatusButtonAt = CACurrentMediaTime()
     }
 
     return true
@@ -140,7 +145,8 @@ class PopupPopover: NSObject, NSPopoverDelegate {
 
     if !isClosingProgrammatically {
       let closedByEscape = NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.keyCode == 53
-      if closedByEscape {
+      let closedByStatusButton = CACurrentMediaTime() - closedByStatusButtonAt < 0.3
+      if closedByEscape || closedByStatusButton {
         restoreFocus()
       } else {
         previousApplication = nil
@@ -173,6 +179,10 @@ class PopupPopover: NSObject, NSPopoverDelegate {
         && candidate.isVisible
         && candidate.level == .normal
     }
+  }
+
+  private var isRightMouseDown: Bool {
+    NSApp.currentEvent?.type == .rightMouseDown || (NSEvent.pressedMouseButtons & 0b10) != 0
   }
 
   private func isClickOnStatusBarButton() -> Bool {

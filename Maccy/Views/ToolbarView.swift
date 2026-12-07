@@ -198,7 +198,7 @@ struct HeaderIcon: View {
   var color: Color = Popup.headerIconColor
 
   var body: some View {
-    let optics = LayoutTuning.shared.iconOptics(for: name)
+    let optics = Popup.iconOptics[name] ?? (size: 14, dy: 0)
     Image(systemName: name)
       .font(.system(size: optics.size, weight: .regular))
       .foregroundStyle(color)

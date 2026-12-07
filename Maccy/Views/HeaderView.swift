@@ -480,7 +480,7 @@ struct HeaderView: View {
       .padding(.trailing, Popup.headerTrailingPadding)
       .frame(height: Popup.headerHeight)
 
-      TunedDivider(.searchRowBottom)
+      Divider()
     }
     .animation(.default.speed(3), value: appState.navigator.leadSelection)
     .background(.clear)
@@ -643,7 +643,7 @@ struct CategoryTabsView: View {
             clampScrollOffset()
           }
 
-        TunedDivider(.categoryBarBottom)
+        Divider()
       }
     }
     .readHeight(appState, into: \.popup.categoryHeight)

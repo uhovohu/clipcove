@@ -114,12 +114,11 @@ struct SearchFieldView: View {
   @Environment(AppState.self) private var appState
 
   var body: some View {
-    let searchIcon = LayoutTuning.shared.iconOptics(for: "magnifyingglass")
     HStack(spacing: 8) {
       Image(systemName: "magnifyingglass")
-        .font(.system(size: searchIcon.size, weight: .regular))
+        .font(.system(size: Popup.iconOptics["magnifyingglass"]!.size, weight: .regular))
         .foregroundStyle(Popup.headerIconColor)
-        .offset(y: searchIcon.dy)
+        .offset(y: Popup.iconOptics["magnifyingglass"]!.dy)
         .accessibilityHidden(true)
 
       SearchTextFieldRepresentable(
