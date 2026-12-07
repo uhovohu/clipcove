@@ -117,15 +117,14 @@ struct ToolbarView: View {
       Spacer(minLength: 0)
 
       if !appState.navigator.selection.isEmpty {
-        if selectedImageItem != nil {
+        // Only for images with recognized text.
+        if let selectedImageText {
           ToolbarButton {
-            guard let selectedImageText else { return }
             Clipboard.shared.copyInMaccy(selectedImageText)
           } label: {
             HeaderIcon(name: "text.viewfinder")
           }
           .shortcutKeyHelp(key: "CopyExtractedText", tableName: "PreviewItemView")
-          .disabled(selectedImageText == nil)
         }
 
         ToolbarButton {
@@ -179,6 +178,8 @@ struct ToolbarView: View {
         .accessibilityLabel(Text("toolbar_remove_paste_stack_action"))
       }
     }
+    // Buttons follow the selection instantly; no fades while browsing the list.
+    .transaction { $0.animation = nil }
     .sheet(item: $editingItem, onDismiss: {
       finishEditingPinnedItem()
     }) { item in
