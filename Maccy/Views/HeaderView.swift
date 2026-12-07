@@ -437,10 +437,7 @@ struct HeaderView: View {
           ToolbarButton {
             controller.togglePreview()
           } label: {
-            HeaderIcon(
-              name: controller.placement == .right
-                ? "rectangle.trailinghalf.inset.filled" : "rectangle.leadinghalf.inset.filled"
-            )
+            HeaderIcon(name: "rectangle.leadinghalf.inset.filled")
               .background(
                 RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
                   .fill(controller.isOpen ? Popup.selectionColor : Color.clear)

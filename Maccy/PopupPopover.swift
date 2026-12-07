@@ -19,6 +19,42 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     popover.contentViewController?.view.window
   }
 
+  var contentView: NSView? {
+    popover.contentViewController?.view
+  }
+
+  var contentHeight: CGFloat {
+    popover.contentSize.height
+  }
+
+  var isMouseDown: Bool {
+    [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(NSApp.currentEvent?.type)
+      || NSEvent.pressedMouseButtons != 0
+  }
+
+  func containsMouseLocation(_ point: NSPoint) -> Bool {
+    guard let window, window.isVisible else { return false }
+    return window.frame.contains(point)
+  }
+
+  func prepareForPreviewOutsideDismiss() -> (shouldClose: Bool, closedByStatusButton: Bool) {
+    if isClickOnStatusBarButton() {
+      if isRightMouseDown {
+        return (false, false)
+      }
+      closedByStatusButtonAt = CACurrentMediaTime()
+      return (true, true)
+    }
+    return (true, false)
+  }
+
+  func closeFromPreviewOutsideDismiss(closedByStatusButton: Bool) {
+    close(restoringFocus: closedByStatusButton)
+    if !closedByStatusButton {
+      previousApplication = nil
+    }
+  }
+
   init<Content: View>(
     statusBarButton: NSStatusBarButton?,
     onClose: @escaping () -> Void,
@@ -57,11 +93,10 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     }
 
     let appState = AppState.shared
-    appState.preview.placement = appState.preview.computePlacement(anchorButton: statusBarButton)
     appState.popup.resetSearchFocus()
 
     let targetHeight = appState.popup.preferredHeight(for: height)
-    popover.contentSize = NSSize(width: appState.popup.currentWidth, height: targetHeight)
+    popover.contentSize = NSSize(width: Popup.width, height: targetHeight)
     appState.popup.needsResize = true
 
     if NSApp.isHidden {
@@ -99,6 +134,10 @@ class PopupPopover: NSObject, NSPopoverDelegate {
       return false
     }
 
+    if isMouseDown && AppState.shared.preview.containsMouseLocation(NSEvent.mouseLocation) {
+      return false
+    }
+
     // A left click on the icon closes right away (toggle() then ignores its
     // mouse-up); a right click is left to the status item's menu.
     if isClickOnStatusBarButton() {
@@ -126,7 +165,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     appState.popup.closeFilterPopover()
     appState.popup.resetSearchFocus()
     appState.popup.isPresented = false
-    appState.preview.isOpen = false
+    appState.preview.close()
     appState.preview.disableAutoOpen()
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false

@@ -1,11 +1,8 @@
 import AppKit
 import Defaults
 import Observation
-
-enum SlideoutPlacement {
-  case left
-  case right
-}
+import QuartzCore
+import SwiftUI
 
 enum SlideoutToggleTrigger {
   case autoOpen
@@ -14,32 +11,28 @@ enum SlideoutToggleTrigger {
 
 @Observable
 class SlideoutController {
-  var slideoutWidth: CGFloat {
-    Popup.previewWidth
-  }
-
-  var placement: SlideoutPlacement = .left
   var isOpen = false
+
+  @ObservationIgnored
+  private lazy var popoverController = PreviewPopoverController { [weak self] in
+    self?.isOpen = false
+  }
 
   private var autoOpenTask: Task<Void, Never>?
   private var autoOpenSuppressed = false
   private var autoOpenEnabled = true
 
-  func computePlacement(anchorButton: NSStatusBarButton?) -> SlideoutPlacement {
-    guard let button = anchorButton,
-          let window = button.window,
-          let screen = window.screen ?? NSScreen.main else {
-      return .left
-    }
+  var window: NSWindow? {
+    popoverController.window
+  }
 
-    let buttonFrame = window.convertToScreen(button.convert(button.bounds, to: nil))
-    let spaceOnLeft = buttonFrame.midX - screen.visibleFrame.minX
-    let spaceOnRight = screen.visibleFrame.maxX - buttonFrame.midX
-    return spaceOnRight >= spaceOnLeft ? .right : .left
+  func containsMouseLocation(_ point: NSPoint) -> Bool {
+    popoverController.containsMouseLocation(point)
   }
 
   func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
     if !isOpen {
+      guard AppState.shared.popup.isPresented else { return }
       let navigator = AppState.shared.navigator
       guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
     }
@@ -50,18 +43,41 @@ class SlideoutController {
 
     cancelAutoOpen()
 
-    let willOpen = !isOpen
-    if willOpen {
-      placement = computePlacement(anchorButton: AppState.shared.appDelegate?.statusBarButton)
+    if isOpen {
+      close()
+    } else if popoverController.open() {
+      isOpen = true
     }
-    isOpen = willOpen
+  }
 
-    let popup = AppState.shared.popup
-    let newSize = NSSize(
-      width: popup.currentWidth,
-      height: popup.preferredHeight(for: popup.height)
-    )
-    AppState.shared.appDelegate?.popover.updateSize(newSize)
+  func close() {
+    cancelAutoOpen()
+    popoverController.close()
+    isOpen = false
+  }
+
+  func updateSizeIfNeeded(mainHeight: CGFloat) {
+    popoverController.updateSizeIfNeeded(mainHeight: mainHeight)
+  }
+
+  func registerSelectedRowView(_ view: NSView, selectionId: UUID) {
+    popoverController.registerSelectedRowView(view, selectionId: selectionId)
+  }
+
+  func unregisterSelectedRowView(_ view: NSView) {
+    popoverController.unregisterSelectedRowView(view)
+  }
+
+  func registerScrollView(_ scrollView: NSScrollView) {
+    popoverController.registerScrollView(scrollView)
+  }
+
+  func scrollViewDidScroll() {
+    popoverController.scrollViewDidScroll()
+  }
+
+  func selectionDidChange() {
+    popoverController.selectionDidChange()
   }
 
   func startAutoOpen() {
@@ -99,5 +115,524 @@ class SlideoutController {
 
   func resetAutoOpenSuppression() {
     autoOpenSuppressed = false
+  }
+}
+
+@MainActor
+private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
+  private enum PositioningTarget {
+    case row(rect: NSRect, rowView: NSView, selectionId: UUID)
+    case listMidpoint(rect: NSRect)
+
+    var rect: NSRect {
+      switch self {
+      case let .row(rect, _, _), let .listMidpoint(rect):
+        return rect
+      }
+    }
+  }
+
+  private let onClose: () -> Void
+  private var popover: NSPopover?
+
+  private weak var selectedRowView: NSView?
+  private var selectedRowId: UUID?
+  private weak var scrollView: NSScrollView?
+
+  private var currentPositioningRect: NSRect?
+  private var targetPositioningRect: NSRect?
+  private var lastTargetWasRow = false
+  private weak var lastPositionedRowView: NSView?
+  private var lastPositionedRowId: UUID?
+
+  private var displayLink: CADisplayLink?
+  private var lastStepTimestamp: CFTimeInterval = 0
+  private var midpointFallbackTask: Task<Void, Never>?
+  private var windowKeyObserver: NSObjectProtocol?
+
+  private var isClosingProgrammatically = false
+  private var pendingClosedByStatusButton = false
+
+  init(onClose: @escaping () -> Void) {
+    self.onClose = onClose
+    super.init()
+  }
+
+  isolated deinit {
+    stopDisplayLink()
+    cancelMidpointFallback()
+    removeWindowKeyObserver()
+  }
+
+  var isShown: Bool {
+    popover?.isShown == true
+  }
+
+  var window: NSWindow? {
+    popover?.contentViewController?.view.window
+  }
+
+  func containsMouseLocation(_ point: NSPoint) -> Bool {
+    guard let popoverWindow = window, popoverWindow.isVisible else {
+      return false
+    }
+    if popoverWindow.frame.contains(point) {
+      return true
+    }
+    if let sheet = popoverWindow.attachedSheet, sheet.isVisible, sheet.frame.contains(point) {
+      return true
+    }
+    if let childWindows = popoverWindow.childWindows {
+      return childWindows.contains { $0.isVisible && $0.frame.contains(point) }
+    }
+    return false
+  }
+
+  func open() -> Bool {
+    guard let mainPopover = AppState.shared.appDelegate?.popover,
+          mainPopover.isPresented,
+          let mainView = mainPopover.contentView,
+          mainView.window != nil,
+          !isShown else {
+      return false
+    }
+
+    let hostingController = NSHostingController(
+      rootView: SlideoutContentView()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(AppState.shared)
+        .environment(ModifierFlags())
+    )
+    hostingController.sizingOptions = []
+
+    let popover = NSPopover()
+    popover.behavior = .transient
+    popover.contentViewController = hostingController
+    popover.delegate = self
+
+    let mainHeight = mainPopover.contentHeight > 0 ? mainPopover.contentHeight : mainView.bounds.height
+    popover.contentSize = NSSize(
+      width: Popup.previewWidth,
+      height: AppState.shared.popup.previewHeight(for: mainHeight)
+    )
+
+    let target = resolveTarget(in: mainView)
+    let initialRect = target.rect
+
+    self.popover = popover
+    currentPositioningRect = initialRect
+    targetPositioningRect = initialRect
+    recordTargetMetadata(target)
+
+    popover.show(relativeTo: initialRect, of: mainView, preferredEdge: .minX)
+    observeWindowKeyIfNeeded()
+    restoreMainWindowKeyIfNeeded()
+    return true
+  }
+
+  func close() {
+    stopDisplayLink()
+    cancelMidpointFallback()
+    removeWindowKeyObserver()
+
+    guard let popover else {
+      cleanupAfterClose()
+      return
+    }
+
+    if popover.isShown {
+      isClosingProgrammatically = true
+      popover.close()
+      isClosingProgrammatically = false
+    }
+    cleanupAfterClose()
+  }
+
+  func updateSizeIfNeeded(mainHeight: CGFloat) {
+    guard let popover, popover.isShown else { return }
+    let targetSize = NSSize(
+      width: Popup.previewWidth,
+      height: AppState.shared.popup.previewHeight(for: mainHeight)
+    )
+    if popover.contentSize != targetSize {
+      popover.contentSize = targetSize
+    }
+    updatePosition(fromScroll: false)
+  }
+
+  func registerSelectedRowView(_ view: NSView, selectionId: UUID) {
+    guard let mainWindow = AppState.shared.appDelegate?.popover.window,
+          view.window === mainWindow,
+          selectionId == AppState.shared.navigator.leadSelection else {
+      return
+    }
+
+    selectedRowView = view
+    selectedRowId = selectionId
+    if isShown && view.bounds.height > 0 {
+      updatePosition(fromScroll: false)
+    }
+  }
+
+  func unregisterSelectedRowView(_ view: NSView) {
+    guard selectedRowView === view else { return }
+    selectedRowView = nil
+    selectedRowId = nil
+    if isShown {
+      updatePosition(fromScroll: false)
+    }
+  }
+
+  func registerScrollView(_ scrollView: NSScrollView) {
+    self.scrollView = scrollView
+  }
+
+  func scrollViewDidScroll() {
+    guard isShown else { return }
+    updatePosition(fromScroll: true)
+  }
+
+  func selectionDidChange() {
+    guard isShown else { return }
+    updatePosition(fromScroll: false)
+  }
+
+  // MARK: - NSPopoverDelegate
+
+  func popoverDidShow(_ notification: Notification) {
+    observeWindowKeyIfNeeded()
+    restoreMainWindowKeyIfNeeded()
+  }
+
+  func popoverShouldClose(_ popover: NSPopover) -> Bool {
+    let appState = AppState.shared
+    guard NSApp.alertWindow == nil && !appState.suppressPopupAutoClose else {
+      return false
+    }
+
+    if isClickInsideChildWindow(of: popover) {
+      return false
+    }
+
+    if let mainPopover = appState.appDelegate?.popover {
+      if mainPopover.isMouseDown && mainPopover.containsMouseLocation(NSEvent.mouseLocation) {
+        return false
+      }
+
+      let decision = mainPopover.prepareForPreviewOutsideDismiss()
+      if !decision.shouldClose {
+        return false
+      }
+      pendingClosedByStatusButton = decision.closedByStatusButton
+    }
+
+    return true
+  }
+
+  func popoverWillClose(_ notification: Notification) {
+    let wasProgrammatic = isClosingProgrammatically
+    let closedByStatusButton = pendingClosedByStatusButton
+    pendingClosedByStatusButton = false
+    cleanupAfterClose()
+    onClose()
+
+    if !wasProgrammatic {
+      AppState.shared.appDelegate?.popover.closeFromPreviewOutsideDismiss(
+        closedByStatusButton: closedByStatusButton
+      )
+    }
+  }
+
+  // MARK: - Positioning
+
+  private func updatePosition(fromScroll: Bool) {
+    guard let popover, popover.isShown,
+          let mainView = AppState.shared.appDelegate?.popover.contentView,
+          mainView.window != nil else {
+      return
+    }
+
+    let target = resolveTarget(in: mainView)
+    switch target {
+    case let .row(rect, rowView, selectionId):
+      cancelMidpointFallback()
+      let isContinuousVisibleScroll = fromScroll
+        && lastTargetWasRow
+        && lastPositionedRowView === rowView
+        && lastPositionedRowId == selectionId
+      recordTargetMetadata(target)
+      movePositioningRect(to: rect, in: mainView, popover: popover, animate: !isContinuousVisibleScroll)
+
+    case let .listMidpoint(rect):
+      let hasSelection = AppState.shared.navigator.leadSelection != nil
+      let hasPendingScroll = AppState.shared.navigator.scrollTarget != nil
+
+      if fromScroll && !hasPendingScroll {
+        cancelMidpointFallback()
+        recordTargetMetadata(target)
+        movePositioningRect(to: rect, in: mainView, popover: popover, animate: true)
+      } else if !hasSelection {
+        cancelMidpointFallback()
+        recordTargetMetadata(target)
+        movePositioningRect(to: rect, in: mainView, popover: popover, animate: true)
+      } else {
+        // Wait briefly for SwiftUI layout / scrollTo to bring the newly selected row into view.
+        scheduleMidpointFallback()
+      }
+    }
+  }
+
+  private func scheduleMidpointFallback() {
+    cancelMidpointFallback()
+    midpointFallbackTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(60))
+      guard !Task.isCancelled, let self,
+            let popover = self.popover, popover.isShown,
+            let mainView = AppState.shared.appDelegate?.popover.contentView,
+            mainView.window != nil else {
+        return
+      }
+
+      let target = self.resolveTarget(in: mainView)
+      self.recordTargetMetadata(target)
+      self.movePositioningRect(to: target.rect, in: mainView, popover: popover, animate: true)
+    }
+  }
+
+  private func cancelMidpointFallback() {
+    midpointFallbackTask?.cancel()
+    midpointFallbackTask = nil
+  }
+
+  private func recordTargetMetadata(_ target: PositioningTarget) {
+    switch target {
+    case let .row(_, rowView, selectionId):
+      lastTargetWasRow = true
+      lastPositionedRowView = rowView
+      lastPositionedRowId = selectionId
+    case .listMidpoint:
+      lastTargetWasRow = false
+      lastPositionedRowView = nil
+      lastPositionedRowId = nil
+    }
+  }
+
+  private func resolveTarget(in mainView: NSView) -> PositioningTarget {
+    let leadSelection = AppState.shared.navigator.leadSelection
+    if let leadSelection,
+       let rowView = selectedRowView,
+       selectedRowId == leadSelection,
+       rowView.window === mainView.window,
+       rowView.bounds.height > 0 {
+      let rowRect = rowView.convert(rowView.bounds, to: mainView)
+      let clipBounds: NSRect
+      if let clipView = rowView.enclosingScrollView?.contentView {
+        clipBounds = clipView.convert(clipView.bounds, to: mainView)
+          .intersection(mainView.bounds)
+      } else {
+        clipBounds = mainView.bounds
+      }
+
+      let visibleRowRect = rowRect.intersection(clipBounds)
+      if !visibleRowRect.isNull && visibleRowRect.height >= 1 {
+        let rect = clampToMainBounds(
+          NSRect(
+            x: mainView.bounds.minX,
+            y: visibleRowRect.minY,
+            width: mainView.bounds.width,
+            height: visibleRowRect.height
+          ),
+          in: mainView
+        )
+        return .row(rect: rect, rowView: rowView, selectionId: leadSelection)
+      }
+    }
+
+    return .listMidpoint(rect: computeVisibleMidpointRect(in: mainView))
+  }
+
+  private func computeVisibleMidpointRect(in mainView: NSView) -> NSRect {
+    let bounds = mainView.bounds
+    if let scrollView, scrollView.window === mainView.window {
+      let clipView = scrollView.contentView
+      let clipRect = clipView.convert(clipView.bounds, to: mainView).intersection(bounds)
+      if !clipRect.isNull && clipRect.height >= Popup.itemHeight {
+        let midY = clipRect.midY
+        return clampToMainBounds(
+          NSRect(x: bounds.minX, y: midY - 0.5, width: bounds.width, height: 1),
+          in: mainView
+        )
+      }
+    }
+
+    let topInset = AppState.shared.popup.headerHeight + AppState.shared.popup.categoryHeight
+    let listHeight = max(1, bounds.height - topInset)
+    let midY: CGFloat = mainView.isFlipped ? (topInset + listHeight / 2) : (listHeight / 2)
+    return clampToMainBounds(
+      NSRect(x: bounds.minX, y: midY - 0.5, width: bounds.width, height: 1),
+      in: mainView
+    )
+  }
+
+  private func clampToMainBounds(_ rect: NSRect, in view: NSView) -> NSRect {
+    let bounds = view.bounds
+    guard bounds.width > 0, bounds.height > 0 else { return bounds }
+
+    let height = min(max(rect.height, 1), bounds.height)
+    let minY = bounds.minY
+    let maxY = bounds.maxY - height
+    let y = min(max(rect.origin.y, minY), maxY)
+    return NSRect(x: bounds.minX, y: y, width: bounds.width, height: height)
+  }
+
+  private func movePositioningRect(
+    to rect: NSRect,
+    in mainView: NSView,
+    popover: NSPopover,
+    animate: Bool
+  ) {
+    let clamped = clampToMainBounds(rect, in: mainView)
+    targetPositioningRect = clamped
+
+    guard animate, let current = currentPositioningRect else {
+      stopDisplayLink()
+      applyPositioningRect(clamped, to: popover)
+      return
+    }
+
+    if abs(clamped.origin.y - current.origin.y) < 0.5
+        && abs(clamped.size.height - current.size.height) < 0.5 {
+      stopDisplayLink()
+      applyPositioningRect(clamped, to: popover)
+      return
+    }
+
+    startDisplayLinkIfNeeded(on: mainView)
+  }
+
+  private func applyPositioningRect(_ rect: NSRect, to popover: NSPopover) {
+    currentPositioningRect = rect
+    if popover.positioningRect != rect {
+      popover.positioningRect = rect
+    }
+  }
+
+  private func startDisplayLinkIfNeeded(on view: NSView) {
+    guard displayLink == nil, view.window != nil else { return }
+    lastStepTimestamp = 0
+    let link = view.displayLink(target: self, selector: #selector(handleDisplayLink(_:)))
+    link.add(to: .main, forMode: .common)
+    displayLink = link
+  }
+
+  private func stopDisplayLink() {
+    displayLink?.invalidate()
+    displayLink = nil
+    lastStepTimestamp = 0
+  }
+
+  @objc
+  private func handleDisplayLink(_ link: CADisplayLink) {
+    guard let popover, popover.isShown,
+          let mainView = AppState.shared.appDelegate?.popover.contentView,
+          mainView.window != nil,
+          let target = targetPositioningRect else {
+      stopDisplayLink()
+      return
+    }
+
+    let clampedTarget = clampToMainBounds(target, in: mainView)
+    guard var current = currentPositioningRect else {
+      applyPositioningRect(clampedTarget, to: popover)
+      stopDisplayLink()
+      return
+    }
+
+    let now = link.timestamp
+    let dt = lastStepTimestamp > 0
+      ? min(max(now - lastStepTimestamp, 1.0 / 240.0), 1.0 / 20.0)
+      : (1.0 / 60.0)
+    lastStepTimestamp = now
+
+    let tau: CGFloat = 0.032
+    let alpha = 1.0 - exp(-CGFloat(dt) / tau)
+
+    let nextY = current.origin.y + (clampedTarget.origin.y - current.origin.y) * alpha
+    let nextHeight = current.size.height + (clampedTarget.size.height - current.size.height) * alpha
+
+    if abs(clampedTarget.origin.y - nextY) < 0.5 && abs(clampedTarget.size.height - nextHeight) < 0.5 {
+      applyPositioningRect(clampedTarget, to: popover)
+      stopDisplayLink()
+    } else {
+      current.origin.x = clampedTarget.origin.x
+      current.origin.y = nextY
+      current.size.width = clampedTarget.size.width
+      current.size.height = nextHeight
+      applyPositioningRect(clampToMainBounds(current, in: mainView), to: popover)
+    }
+  }
+
+  // MARK: - Key Window & Cleanup
+
+  private func observeWindowKeyIfNeeded() {
+    guard windowKeyObserver == nil, let popoverWindow = window else { return }
+    windowKeyObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification,
+      object: popoverWindow,
+      queue: .main
+    ) { [weak self] _ in
+      RunLoop.main.perform(inModes: [.default]) { [weak self] in
+        MainActor.assumeIsolated {
+          self?.restoreMainWindowKeyIfNeeded()
+        }
+      }
+    }
+  }
+
+  private func removeWindowKeyObserver() {
+    if let windowKeyObserver {
+      NotificationCenter.default.removeObserver(windowKeyObserver)
+      self.windowKeyObserver = nil
+    }
+  }
+
+  private func restoreMainWindowKeyIfNeeded() {
+    guard isShown,
+          !AppState.shared.isEditingItem,
+          !AppState.shared.isFilterPopoverOpen,
+          let mainWindow = AppState.shared.appDelegate?.popover.window,
+          mainWindow.isVisible else {
+      return
+    }
+
+    if NSApp.keyWindow !== mainWindow {
+      mainWindow.makeKey()
+    }
+  }
+
+  private func isClickInsideChildWindow(of popover: NSPopover) -> Bool {
+    guard let popoverWindow = popover.contentViewController?.view.window else {
+      return false
+    }
+    let mouse = NSEvent.mouseLocation
+    if let sheet = popoverWindow.attachedSheet, sheet.isVisible, sheet.frame.contains(mouse) {
+      return true
+    }
+    guard let childWindows = popoverWindow.childWindows, !childWindows.isEmpty else {
+      return false
+    }
+    return childWindows.contains { $0.isVisible && $0.frame.contains(mouse) }
+  }
+
+  private func cleanupAfterClose() {
+    stopDisplayLink()
+    cancelMidpointFallback()
+    removeWindowKeyObserver()
+    popover = nil
+    currentPositioningRect = nil
+    targetPositioningRect = nil
+    lastTargetWasRow = false
+    lastPositionedRowView = nil
+    lastPositionedRowId = nil
   }
 }

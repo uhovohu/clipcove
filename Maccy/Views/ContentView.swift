@@ -8,32 +8,29 @@ struct ContentView: View {
   var body: some View {
     KeyHandlingView {
       VStack(spacing: 0) {
-        SlideoutView(controller: appState.preview) {
-          HeaderView(
-            controller: appState.preview
-          )
+        HeaderView(
+          controller: appState.preview
+        )
 
-          CategoryTabsView(selectedCategory: $appState.history.selectedCategory)
+        CategoryTabsView(selectedCategory: $appState.history.selectedCategory)
 
-          VStack(alignment: .leading, spacing: 0) {
-            HistoryListView(
-              searchQuery: $appState.history.searchQuery
-            )
-          }
-          .animation(.default.speed(3), value: appState.history.items)
-          .animation(
-            .default.speed(3),
-            value: appState.history.pasteStack?.id
+        VStack(alignment: .leading, spacing: 0) {
+          HistoryListView(
+            searchQuery: $appState.history.searchQuery
           )
-          .onMouseMove {
-            appState.navigator.isKeyboardNavigating = false
-          }
-        } slideout: {
-          SlideoutContentView()
         }
-        .frame(minHeight: 0)
-        .layoutPriority(1)
+        .animation(.default.speed(3), value: appState.history.items)
+        .animation(
+          .default.speed(3),
+          value: appState.history.pasteStack?.id
+        )
+        .onMouseMove {
+          appState.navigator.isKeyboardNavigating = false
+        }
       }
+      .frame(width: Popup.width, alignment: .leading)
+      .frame(minHeight: 0)
+      .layoutPriority(1)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .environment(appState)

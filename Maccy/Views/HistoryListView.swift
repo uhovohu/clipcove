@@ -6,6 +6,7 @@ private final class OverlayScrollerHelperView: NSView {
   private weak var observedScrollView: NSScrollView?
   private var styleObservation: NSKeyValueObservation?
   private var preferenceObserver: NSObjectProtocol?
+  private var boundsObserver: NSObjectProtocol?
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
@@ -17,7 +18,25 @@ private final class OverlayScrollerHelperView: NSView {
 
     if observedScrollView !== scrollView {
       styleObservation?.invalidate()
+      if let boundsObserver {
+        NotificationCenter.default.removeObserver(boundsObserver)
+        self.boundsObserver = nil
+      }
+
       observedScrollView = scrollView
+      AppState.shared.preview.registerScrollView(scrollView)
+
+      scrollView.contentView.postsBoundsChangedNotifications = true
+      boundsObserver = NotificationCenter.default.addObserver(
+        forName: NSView.boundsDidChangeNotification,
+        object: scrollView.contentView,
+        queue: .main
+      ) { _ in
+        MainActor.assumeIsolated {
+          AppState.shared.preview.scrollViewDidScroll()
+        }
+      }
+
       styleObservation = scrollView.observe(\.scrollerStyle, options: [.new]) { scrollView, _ in
         MainActor.assumeIsolated {
           if scrollView.scrollerStyle != .overlay {
@@ -56,6 +75,9 @@ private final class OverlayScrollerHelperView: NSView {
     styleObservation?.invalidate()
     if let preferenceObserver {
       NotificationCenter.default.removeObserver(preferenceObserver)
+    }
+    if let boundsObserver {
+      NotificationCenter.default.removeObserver(boundsObserver)
     }
   }
 }

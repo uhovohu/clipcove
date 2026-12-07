@@ -20,8 +20,9 @@ enum PopupState {
 class Popup {
   static let width: CGFloat = 320
   static let previewWidth: CGFloat = 276
+  static let previewHeightRatio: CGFloat = 0.85
+  static let previewMinHeight: CGFloat = 200
   static let maxHeight: CGFloat = 450
-  static let minimumPreviewHeight: CGFloat = 150
 
   // OneClip-aligned layout metrics (pt)
   static let headerHeight: CGFloat = 36
@@ -45,7 +46,6 @@ class Popup {
     "trash": (12.6, -0.25),
     "stop": (14, 0),
     "rectangle.leadinghalf.inset.filled": (13.75, 0.5),
-    "rectangle.trailinghalf.inset.filled": (13.75, 0.5),
     "line.3.horizontal.decrease": (16, 0),
     "magnifyingglass": (13, 0.5),
   ]
@@ -107,13 +107,13 @@ class Popup {
   var categoryHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
 
-  var currentWidth: CGFloat {
-    Self.width + (AppState.shared.preview.isOpen ? AppState.shared.preview.slideoutWidth : 0)
-  }
-
   var minimumHeight: CGFloat {
     // Reserve space for 3 items
     return suitableHeight(for: 3 * Popup.itemHeight)
+  }
+
+  func previewHeight(for mainHeight: CGFloat) -> CGFloat {
+    max(Self.previewMinHeight, (mainHeight * Self.previewHeightRatio).rounded())
   }
 
   @ObservationIgnored
@@ -210,12 +210,7 @@ class Popup {
   func preferredHeight(for newHeight: CGFloat) -> CGFloat {
     var height = newHeight
 
-    var minHeight = self.minimumHeight
-    // If the preview is non-empty make sure the window accomodates for it to be visible.
-    if AppState.shared.preview.isOpen && AppState.shared.navigator.leadSelection != nil {
-      minHeight = max(minHeight, Self.minimumPreviewHeight)
-    }
-    minHeight = max(headerHeight + categoryHeight + Self.verticalPadding, minHeight)
+    let minHeight = max(headerHeight + categoryHeight + Self.verticalPadding, self.minimumHeight)
 
     height = max(height, minHeight)
     height = min(height, Self.maxHeight)
@@ -237,9 +232,11 @@ class Popup {
     }
     pendingListHeight = nil
     self.height = suitableHeight(for: height)
+    let targetHeight = preferredHeight(for: self.height)
     AppState.shared.appDelegate?.popover.updateSize(
-      NSSize(width: currentWidth, height: preferredHeight(for: self.height))
+      NSSize(width: Self.width, height: targetHeight)
     )
+    AppState.shared.preview.updateSizeIfNeeded(mainHeight: targetHeight)
     needsResize = false
   }
 
@@ -300,16 +297,22 @@ class Popup {
     let appState = AppState.shared
     let popoverWindow = appState.appDelegate?.popover.window
     let filterWindow = filterPopover.window
+    let previewWindow = appState.preview.window
 
     if filterPopover.isShown,
-       (event.window === popoverWindow || event.window === filterWindow),
+       (event.window === popoverWindow || event.window === filterWindow || event.window === previewWindow),
        KeyChord(event) == .close {
       closeFilterPopover(restoreMainKey: true)
       return nil
     }
 
-    guard let popoverWindow, event.window === popoverWindow else {
+    guard let popoverWindow,
+          event.window === popoverWindow || event.window === previewWindow else {
       return event
+    }
+
+    if event.window === previewWindow {
+      popoverWindow.makeKey()
     }
 
     if let inputClient = popoverWindow.firstResponder as? NSTextInputClient,
@@ -322,18 +325,33 @@ class Popup {
     }
 
     if searchField?.currentEditor() != nil {
+      if event.window !== popoverWindow,
+         let editor = searchField?.currentEditor() as? NSTextView {
+        editor.interpretKeyEvents([event])
+        return nil
+      }
       return event
     }
 
     if isTypableKeyEvent(event) {
-      _ = activateSearchFieldForTyping()
+      if activateSearchFieldForTyping(),
+         event.window !== popoverWindow,
+         let editor = searchField?.currentEditor() as? NSTextView {
+        editor.interpretKeyEvents([event])
+        return nil
+      }
       return event
     }
 
     if event.keyCode == 51,
        event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty,
        !appState.history.searchQuery.isEmpty {
-      _ = activateSearchFieldForTyping()
+      if activateSearchFieldForTyping(),
+         event.window !== popoverWindow,
+         let editor = searchField?.currentEditor() as? NSTextView {
+        editor.deleteBackward(nil)
+        return nil
+      }
       return event
     }
 
