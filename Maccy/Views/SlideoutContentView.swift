@@ -10,6 +10,8 @@ struct SlideoutContentView: View {
         .padding(.trailing, Popup.headerTrailingPadding)
         .frame(height: Popup.headerHeight)
 
+      TunedDivider(.previewToolbarBottom)
+
       content
         .padding(.horizontal)
         .padding(.bottom)

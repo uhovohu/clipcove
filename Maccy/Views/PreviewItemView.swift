@@ -68,7 +68,7 @@ struct PreviewItemView: View {
 
       Spacer(minLength: 0)
 
-      Divider()
+      TunedDivider(.previewMetadataTop)
         .padding(.bottom)
 
       if let application = item.application {

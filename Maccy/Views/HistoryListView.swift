@@ -109,15 +109,13 @@ struct HistoryListView: View {
   }
 
   private func topSeparator() -> some View {
-    Divider()
-      .padding(.horizontal, Popup.horizontalSeparatorPadding)
+    TunedDivider(.pinnedBottom)
       .padding(.top, Popup.verticalSeparatorPadding)
   }
 
   @ViewBuilder
   private func separator() -> some View {
-    Divider()
-      .padding(.horizontal, Popup.horizontalSeparatorPadding)
+    TunedDivider(.pinnedBottom)
       .padding(.vertical, Popup.verticalSeparatorPadding)
   }
 
