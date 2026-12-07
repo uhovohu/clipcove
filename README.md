@@ -1,10 +1,10 @@
-# Nook
+# Clipcove
 
 [中文说明](README.zh-CN.md)
 
-Nook is a lightweight clipboard history manager for macOS. It lives in the menu bar, opens as a native popover under its icon, and keeps everything on your Mac.
+Clipcove is a lightweight clipboard history manager for macOS. It lives in the menu bar, opens as a native popover under its icon, and keeps everything on your Mac.
 
-Nook is an independent project based on [Maccy](https://github.com/p0deje/Maccy) 2.8.0 by Alex Rodionov, used under the MIT License.
+Clipcove is an independent project based on [Maccy](https://github.com/p0deje/Maccy) 2.8.0 by Alex Rodionov, used under the MIT License.
 
 ## Features
 
@@ -41,17 +41,17 @@ To paste automatically every time you pick an item, turn on "Paste automatically
 ## Requirements
 
 - macOS 14 Sonoma or later
-- Accessibility permission (System Settings › Privacy & Security › Accessibility) – only needed for pasting into other apps. Nook pastes only when the app you came from is back in front and the clipboard still holds the item you picked.
+- Accessibility permission (System Settings › Privacy & Security › Accessibility) – only needed for pasting into other apps. Clipcove pastes only when the app you came from is back in front and the clipboard still holds the item you picked.
 
 ## Building from source
 
-1. Open `Nook.xcodeproj` in Xcode 26 or later.
-2. Select the `Nook` scheme and build.
+1. Open `Clipcove.xcodeproj` in Xcode 26 or later.
+2. Select the `Clipcove` scheme and build.
 
 From the command line:
 
 ```sh
-xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release build
+xcodebuild -project Clipcove.xcodeproj -scheme Clipcove -configuration Release build
 ```
 
 ## Advanced
@@ -59,21 +59,21 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release build
 Pause and resume recording from a script:
 
 ```sh
-defaults write com.uhovohu.Nook ignoreEvents true   # pause
-defaults write com.uhovohu.Nook ignoreEvents false  # resume
+defaults write com.uhovohu.Clipcove ignoreEvents true   # pause
+defaults write com.uhovohu.Clipcove ignoreEvents false  # resume
 ```
 
 Change how often the clipboard is checked (seconds, default 0.5):
 
 ```sh
-defaults write com.uhovohu.Nook clipboardCheckInterval 0.1
+defaults write com.uhovohu.Clipcove clipboardCheckInterval 0.1
 ```
 
 To skip copies from other devices via Universal Clipboard, add `com.apple.is-remote-clipboard` in Settings › Ignore › Pasteboard Types.
 
 ## Privacy
 
-Everything stays on your Mac. Nook makes no network requests and does not check for updates. Notifications, if enabled, say only "Copied" and never show what you copied.
+Everything stays on your Mac. Clipcove makes no network requests and does not check for updates. Notifications, if enabled, say only "Copied" and never show what you copied.
 
 ## License
 

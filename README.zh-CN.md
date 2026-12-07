@@ -1,10 +1,10 @@
-# Nook
+# Clipcove（剪贴湾）
 
 [English](README.md)
 
-Nook 是一个轻量的 macOS 剪贴板历史工具。它常驻菜单栏，点图标就在下方弹出系统原生气泡，所有数据都只存在你自己的 Mac 上。
+Clipcove 是一个轻量的 macOS 剪贴板历史工具。它常驻菜单栏，点图标就在下方弹出系统原生气泡，所有数据都只存在你自己的 Mac 上。
 
-Nook 是独立维护的项目，基于 Alex Rodionov 的 [Maccy](https://github.com/p0deje/Maccy) 2.8.0，按 MIT 许可证使用。
+Clipcove 是独立维护的项目，基于 Alex Rodionov 的 [Maccy](https://github.com/p0deje/Maccy) 2.8.0，按 MIT 许可证使用。
 
 ## 功能
 
@@ -41,17 +41,17 @@ Nook 是独立维护的项目，基于 Alex Rodionov 的 [Maccy](https://github.
 ## 系统要求
 
 - macOS 14 Sonoma 或更新版本
-- 辅助功能权限（系统设置 › 隐私与安全性 › 辅助功能）：只有往其他程序里粘贴时才需要。Nook 只在你原来的程序已经回到前台、剪贴板里还是你选的那条内容时才会粘贴。
+- 辅助功能权限（系统设置 › 隐私与安全性 › 辅助功能）：只有往其他程序里粘贴时才需要。Clipcove 只在你原来的程序已经回到前台、剪贴板里还是你选的那条内容时才会粘贴。
 
 ## 从源码编译
 
-1. 用 Xcode 26 或更新版本打开 `Nook.xcodeproj`。
-2. 选择 `Nook` scheme，编译。
+1. 用 Xcode 26 或更新版本打开 `Clipcove.xcodeproj`。
+2. 选择 `Clipcove` scheme，编译。
 
 命令行：
 
 ```sh
-xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release build
+xcodebuild -project Clipcove.xcodeproj -scheme Clipcove -configuration Release build
 ```
 
 ## 进阶
@@ -59,22 +59,22 @@ xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release build
 用脚本暂停和恢复记录：
 
 ```sh
-defaults write com.uhovohu.Nook ignoreEvents true   # 暂停
-defaults write com.uhovohu.Nook ignoreEvents false  # 恢复
+defaults write com.uhovohu.Clipcove ignoreEvents true   # 暂停
+defaults write com.uhovohu.Clipcove ignoreEvents false  # 恢复
 ```
 
 调整检查剪贴板的频率（单位秒，默认 0.5）：
 
 ```sh
-defaults write com.uhovohu.Nook clipboardCheckInterval 0.1
+defaults write com.uhovohu.Clipcove clipboardCheckInterval 0.1
 ```
 
 不想记录"通用剪贴板"从其他设备传来的内容：在"设置 › 忽略 › 忽略剪贴板类型"里添加 `com.apple.is-remote-clipboard`。
 
 ## 隐私
 
-所有数据只存在你的 Mac 上。Nook 不联网，也不检查更新。如果打开了通知，通知里只显示"已复制"，不会显示复制的内容。
+所有数据只存在你的 Mac 上。Clipcove 不联网，也不检查更新。如果打开了通知，通知里只显示"已复制"，不会显示复制的内容。
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。原作者 Maccy 的版权声明保留在许可证文件和"关于 Nook"窗口里。
+MIT，见 [LICENSE](LICENSE)。原作者 Maccy 的版权声明保留在许可证文件和"关于 Clipcove"窗口里。

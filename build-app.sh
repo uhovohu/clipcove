@@ -2,10 +2,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_NAME="Nook"
+APP_NAME="Clipcove"
 CERT_NAME="Nook Local Signing"
 INSTALL_PATH="/Applications/${APP_NAME}.app"
-ENTITLEMENTS="${SCRIPT_DIR}/Nook/Nook.entitlements"
+ENTITLEMENTS="${SCRIPT_DIR}/Clipcove/Clipcove.entitlements"
 
 INSTALL=false
 case "${1:-}" in
@@ -25,7 +25,7 @@ if ! security find-identity -v -p codesigning | grep -Fq "\"${CERT_NAME}\""; the
   exit 1
 fi
 
-DERIVED_DATA="$(mktemp -d -t nook-build)"
+DERIVED_DATA="$(mktemp -d -t clipcove-build)"
 cleanup_on_error() {
   rm -rf "${DERIVED_DATA}"
 }
@@ -33,8 +33,8 @@ trap cleanup_on_error ERR
 
 echo "正在编译 ${APP_NAME} (Release)…"
 xcodebuild -quiet \
-  -project "${SCRIPT_DIR}/Nook.xcodeproj" \
-  -scheme Nook \
+  -project "${SCRIPT_DIR}/Clipcove.xcodeproj" \
+  -scheme Clipcove \
   -configuration Release \
   -derivedDataPath "${DERIVED_DATA}" \
   CODE_SIGN_IDENTITY="${CERT_NAME}" \

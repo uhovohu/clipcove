@@ -1,6 +1,6 @@
-project: Nook.xcodeproj
+project: Clipcove.xcodeproj
 retain_objc_accessible: true
 schemes:
-- Nook
+- Clipcove
 targets:
-- Nook
+- Clipcove
