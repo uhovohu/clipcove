@@ -5,9 +5,9 @@ struct SlideoutContentView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      // Same row height and leading inset as the search row next to it.
+      // Same row height and trailing inset as the search row next to it.
       ToolbarView()
-        .padding(.leading, Popup.headerHorizontalPadding - (Popup.headerFilterButtonWidth - Popup.filterButtonIconSize) / 2)
+        .padding(.trailing, Popup.headerTrailingPadding)
         .frame(height: Popup.headerHeight)
 
       content

@@ -437,10 +437,10 @@ struct HeaderView: View {
           ToolbarButton {
             controller.togglePreview()
           } label: {
-            Image(systemName: controller.placement == .right ? "sidebar.right" : "sidebar.left")
-              .font(.system(size: Popup.previewButtonIconSize, weight: .regular))
-              .foregroundStyle(Popup.headerIconColor)
-              .frame(width: Popup.headerPreviewButtonWidth, height: Popup.headerButtonHeight)
+            HeaderIcon(
+              name: controller.placement == .right
+                ? "rectangle.trailinghalf.inset.filled" : "rectangle.leadinghalf.inset.filled"
+            )
               .background(
                 RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
                   .fill(controller.isOpen ? Popup.selectionColor : Color.clear)
@@ -457,14 +457,10 @@ struct HeaderView: View {
           ToolbarButton {
             appState.popup.toggleFilterPopover()
           } label: {
-            Image(
-              systemName: appState.history.hasActiveFilters
-                ? "line.3.horizontal.decrease.circle.fill"
-                : "line.3.horizontal.decrease.circle"
+            HeaderIcon(
+              name: "line.3.horizontal.decrease",
+              color: appState.history.hasActiveFilters ? Color.accentColor : Popup.headerIconColor
             )
-            .font(.system(size: Popup.filterButtonIconSize, weight: .regular))
-            .foregroundStyle(appState.history.hasActiveFilters ? Color.accentColor : Popup.headerIconColor)
-            .frame(width: Popup.headerFilterButtonWidth, height: Popup.headerButtonHeight)
             .background(
               RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
                 .fill(appState.isFilterPopoverOpen ? Popup.selectionColor : Color.clear)
