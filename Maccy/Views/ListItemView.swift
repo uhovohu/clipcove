@@ -188,9 +188,13 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       isSelected ? Popup.selectionColor : .white.opacity(0.001),
       in: .rect(cornerRadius: Popup.cornerRadius, style: .continuous)
     )
-    .background {
+    .background(alignment: .leading) {
       if isPreviewAnchorRow {
+        // Zero-width strip: the preview only needs the row's vertical position,
+        // and an NSView over the row would swallow the click on it.
         PreviewRowAnchorRepresentable(selectionId: selectionId)
+          .frame(width: 0)
+          .allowsHitTesting(false)
       }
     }
     .accessibilityElement(children: .ignore)
