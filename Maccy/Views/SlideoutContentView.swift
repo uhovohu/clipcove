@@ -10,12 +10,11 @@ struct SlideoutContentView: View {
         .padding(.trailing, Popup.headerTrailingPadding)
         .frame(height: Popup.headerHeight)
 
-      // Continues the line under the search row across the preview pane.
-      Divider()
-
-      // Same margin on all four sides, top included (below the divider).
+      // No divider under the toolbar: a small top gap separates it from the content.
       content
-        .padding(Popup.previewPadding)
+        .padding(.horizontal, Popup.previewPadding)
+        .padding(.bottom, Popup.previewPadding)
+        .padding(.top, 4)
     }
   }
 
