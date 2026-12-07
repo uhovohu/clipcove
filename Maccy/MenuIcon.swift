@@ -2,6 +2,7 @@ import AppKit
 import Defaults
 
 enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
+  case archivebox
   case maccy
   case clipboard
   case scissors
@@ -11,6 +12,10 @@ enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
 
   var image: NSImage {
     switch self {
+    case .archivebox:
+      let image = NSImage(systemSymbolName: "archivebox", accessibilityDescription: nil)!
+      image.isTemplate = true
+      return image
     case .maccy:
       return NSImage(named: .maccyStatusBar)!
     case .clipboard:

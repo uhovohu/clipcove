@@ -2,9 +2,8 @@ import AppKit
 import SwiftUI
 
 @MainActor
-class PopupPopover<Content: View>: NSObject, NSPopoverDelegate {
+class PopupPopover: NSObject, NSPopoverDelegate {
   private let popover: NSPopover
-  private let hostingController: NSHostingController<Content>
   private weak var statusBarButton: NSStatusBarButton?
   private let onClose: () -> Void
 
@@ -19,19 +18,19 @@ class PopupPopover<Content: View>: NSObject, NSPopoverDelegate {
     popover.contentViewController?.view.window
   }
 
-  init(
+  init<Content: View>(
     statusBarButton: NSStatusBarButton?,
     onClose: @escaping () -> Void,
     view: () -> Content
   ) {
     self.statusBarButton = statusBarButton
     self.onClose = onClose
-    self.hostingController = NSHostingController(rootView: view())
-    self.hostingController.sizingOptions = []
+    let hostingController = NSHostingController(rootView: view())
+    hostingController.sizingOptions = []
 
     self.popover = NSPopover()
     self.popover.behavior = .transient
-    self.popover.contentViewController = self.hostingController
+    self.popover.contentViewController = hostingController
 
     super.init()
     self.popover.delegate = self

@@ -14,7 +14,7 @@ struct ListHeaderView: View {
   var body: some View {
     HStack {
       if showTitle {
-        Text("Maccy")
+        Text("Nook")
           .foregroundStyle(.secondary)
           .padding(.leading, 5)
       }
