@@ -20,16 +20,8 @@ nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.S
 
   var id: Self { self }
 
-  var titleKey: LocalizedStringKey {
-    switch self {
-    case .all: return "category_all"
-    case .pinned: return "category_pinned"
-    case .text: return "category_text"
-    case .image: return "category_image"
-    case .file: return "category_file"
-    case .link: return "category_link"
-    }
-  }
+  var titleLocalizationKey: String { "category_\(rawValue)" }
+  var titleKey: LocalizedStringKey { LocalizedStringKey(titleLocalizationKey) }
 
   @MainActor
   func matches(_ decorator: HistoryItemDecorator) -> Bool {

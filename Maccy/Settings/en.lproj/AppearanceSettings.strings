@@ -25,3 +25,5 @@
 "ShowHexColorSwatchTooltip" = "Show color swatch next to hex color codes.";
 "VisibleCategories" = "Visible categories:";
 "MenuIconAnimation" = "Menu bar icon animation";
+
+"VisibleCategoriesNone" = "None";

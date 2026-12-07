@@ -10,6 +10,15 @@ struct AppearanceSettingsPane: View {
   @Default(.menuIcon) private var menuIcon
   @Default(.visibleCategories) private var visibleCategories
 
+  private var visibleCategoriesSummary: String {
+    let titles = HistoryCategory.allCases
+      .filter { visibleCategories.contains($0) }
+      .map { NSLocalizedString($0.titleLocalizationKey, comment: "") }
+    return titles.isEmpty
+      ? NSLocalizedString("VisibleCategoriesNone", tableName: "AppearanceSettings", comment: "")
+      : ListFormatter.localizedString(byJoining: titles)
+  }
+
   private let previewDelayFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
     formatter.minimum = 200
@@ -100,11 +109,16 @@ struct AppearanceSettingsPane: View {
       }
 
       Settings.Section(label: { Text("VisibleCategories", tableName: "AppearanceSettings") }) {
-        ForEach(HistoryCategory.allCases) { category in
-          Toggle(isOn: categoryBinding(for: category)) {
-            Text(category.titleKey)
+        Menu {
+          ForEach(HistoryCategory.allCases) { category in
+            Toggle(isOn: categoryBinding(for: category)) {
+              Text(category.titleKey)
+            }
           }
+        } label: {
+          Text(visibleCategoriesSummary)
         }
+        .fixedSize()
       }
     }
   }

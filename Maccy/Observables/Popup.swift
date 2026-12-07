@@ -39,9 +39,9 @@ class Popup {
   // reads about 14pt tall on one center line (measured from rendered ink).
   static let iconOptics: [String: (size: CGFloat, dy: CGFloat)] = [
     "text.viewfinder": (14.5, 0),
-    "square.and.pencil": (14.5, -1),
-    "pin": (13, 0.75),
-    "pin.slash": (13, 0.75),
+    "square.and.pencil": (14.5, -1.6),
+    "pin": (13, 1.25),
+    "pin.slash": (13, 1.25),
     "trash": (12.6, 0),
     "stop": (14, 0),
     "rectangle.leadinghalf.inset.filled": (14, 0),
