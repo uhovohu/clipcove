@@ -34,12 +34,9 @@ private final class OverlayScrollerHelperView: NSView {
         forName: NSView.boundsDidChangeNotification,
         object: scrollView.contentView,
         queue: .main
-      ) { [weak self, weak scrollView] _ in
+      ) { _ in
         MainActor.assumeIsolated {
           AppState.shared.preview.scrollViewDidScroll()
-          if let self, let scrollView {
-            self.useSmallScroller(in: scrollView)
-          }
         }
       }
 
@@ -78,12 +75,11 @@ private final class OverlayScrollerHelperView: NSView {
     useSmallScroller(in: scrollView)
   }
 
-  // Small system scroller (thinner knob). SwiftUI can reset it, so it is
-  // re-applied on every scroll.
-  fileprivate func useSmallScroller(in scrollView: NSScrollView) {
-    if let scroller = scrollView.verticalScroller, scroller.controlSize != .small {
-      scroller.controlSize = .small
-    }
+  // Small system scroller with the dark knob style.
+  private func useSmallScroller(in scrollView: NSScrollView) {
+    guard let scroller = scrollView.verticalScroller else { return }
+    scroller.controlSize = .small
+    scroller.knobStyle = .dark
   }
 
   isolated deinit {
