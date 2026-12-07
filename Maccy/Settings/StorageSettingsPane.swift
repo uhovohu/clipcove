@@ -95,7 +95,7 @@ struct StorageSettingsPane: View {
       Settings.Section(label: { Text("Size", tableName: "StorageSettings") }) {
         HStack {
           TextField("", value: $size, formatter: sizeFormatter)
-            .frame(width: 80)
+            .frame(width: 48)
             .help(Text("SizeTooltip", tableName: "StorageSettings"))
             .accessibilityLabel(Text("Size", tableName: "StorageSettings"))
           Stepper("", value: $size, in: 1...999)
@@ -118,7 +118,7 @@ struct StorageSettingsPane: View {
           }
         }
         .labelsHidden()
-        .frame(width: 160, alignment: .leading)
+        .fixedSize()
         .help(Text("SortByTooltip", tableName: "StorageSettings"))
         .accessibilityLabel(Text("SortBy", tableName: "StorageSettings"))
       }

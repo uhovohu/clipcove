@@ -7,7 +7,7 @@ private struct MenuIconPicker: NSViewRepresentable {
   @Binding var selection: MenuIcon
   let accessibilityLabel: String
 
-  private static let menuItemCanvasWidth: CGFloat = 92
+  private static let menuItemCanvasWidth: CGFloat = 22
   private static let iconHeight: CGFloat = 16
 
   func makeCoordinator() -> Coordinator {
@@ -43,11 +43,7 @@ private struct MenuIconPicker: NSViewRepresentable {
     nsView: NSPopUpButton,
     context: Context
   ) -> CGSize? {
-    let intrinsic = nsView.intrinsicContentSize
-    return CGSize(
-      width: proposal.width ?? intrinsic.width,
-      height: intrinsic.height
-    )
+    nsView.intrinsicContentSize
   }
 
   private func selectCurrentIcon(on button: NSPopUpButton) {
@@ -102,7 +98,6 @@ private struct MenuIconPicker: NSViewRepresentable {
 }
 
 struct AppearanceSettingsPane: View {
-  private static let pickerWidth: CGFloat = 141
 
   @Default(.openPreviewAutomatically) private var openPreviewAutomatically
   @Default(.previewDelay) private var previewDelay
@@ -165,7 +160,7 @@ struct AppearanceSettingsPane: View {
       Settings.Section(label: { Text("PreviewDelay", tableName: "AppearanceSettings") }) {
         HStack {
           TextField("", value: $previewDelay, formatter: previewDelayFormatter)
-            .frame(width: 120)
+            .frame(width: 64)
             .help(Text("PreviewDelayTooltip", tableName: "AppearanceSettings"))
             .accessibilityLabel(Text("PreviewDelay", tableName: "AppearanceSettings"))
           Stepper("", value: $previewDelay, in: 200...100_000)
@@ -185,7 +180,7 @@ struct AppearanceSettingsPane: View {
           }
         }
         .labelsHidden()
-        .frame(width: Self.pickerWidth, alignment: .leading)
+        .fixedSize()
         .help(Text("HighlightMatchesTooltip", tableName: "AppearanceSettings"))
         .accessibilityLabel(Text("HighlightMatches", tableName: "AppearanceSettings"))
       }
@@ -195,7 +190,7 @@ struct AppearanceSettingsPane: View {
           selection: $menuIcon,
           accessibilityLabel: NSLocalizedString("MenuIcon", tableName: "AppearanceSettings", comment: "")
         )
-        .frame(width: Self.pickerWidth, alignment: .leading)
+        .fixedSize()
       }
 
       Settings.Section(title: "", bottomDivider: true) {
@@ -233,7 +228,7 @@ struct AppearanceSettingsPane: View {
           } label: {
             Text(visibleCategoriesSummary)
           }
-          .frame(width: Self.pickerWidth, alignment: .leading)
+          .fixedSize()
           .help(visibleCategoriesHelp)
         }
       }

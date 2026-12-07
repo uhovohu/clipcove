@@ -68,7 +68,7 @@ struct GeneralSettingsPane: View {
         }
         .labelsHidden()
         .accessibilityLabel(Text("Search", tableName: "GeneralSettings"))
-        .frame(width: 180, alignment: .leading)
+        .fixedSize()
       }
 
       Settings.Section(
