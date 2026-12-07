@@ -13,9 +13,9 @@ struct SlideoutContentView: View {
       // Continues the line under the search row across the preview pane.
       Divider()
 
+      // Same margin on all four sides, top included (below the divider).
       content
-        .padding(.horizontal)
-        .padding(.bottom)
+        .padding()
     }
   }
 
