@@ -1,7 +1,6 @@
 "Title" = "Megjelenés";
 "PopupAt" = "Felugrás helye:";
 "PopupAtCursor" = "Kurzor";
-"PopupAtMenuBarIcon" = "Menü ikon";
 "PopupAtWindowCenter" = "Ablak közepe";
 "PopupAtScreenCenter" = "Képernyő közepe";
 "PopupAtLastPosition" = "Legutóbbi pozíció";

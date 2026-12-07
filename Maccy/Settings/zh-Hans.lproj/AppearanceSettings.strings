@@ -1,7 +1,6 @@
 "Title" = "外观";
 "PopupAt" = "弹窗位置：";
 "PopupAtCursor" = "光标";
-"PopupAtMenuBarIcon" = "菜单栏图标";
 "PopupAtWindowCenter" = "窗口中心";
 "PopupAtScreenCenter" = "屏幕中央";
 "PopupAtLastPosition" = "最后位置";
@@ -23,7 +22,8 @@
 "ShowApplicationIcons" = "显示应用程序图标";
 "ShowHexColorSwatch" = "显示十六进制颜色色块";
 "ShowHexColorSwatchTooltip" = "在十六进制颜色代码旁边显示颜色色块。";
-"VisibleCategories" = "显示的分类：";
+"MenuIcon" = "菜单栏图标：";
 "MenuIconAnimation" = "菜单栏图标动画";
-
+"ShowCategories" = "显示分类";
+"VisibleCategoriesSelected" = "已选 %d 个";
 "VisibleCategoriesNone" = "不显示";

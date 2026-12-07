@@ -550,6 +550,7 @@ private struct CategoryWheelScrollMonitor: NSViewRepresentable {
 
 struct CategoryTabsView: View {
   @Binding var selectedCategory: HistoryCategory
+  @Default(.showCategories) private var showCategories
   @Default(.visibleCategories) private var visibleCategories
   @Environment(AppState.self) private var appState
 
@@ -558,7 +559,10 @@ struct CategoryTabsView: View {
   @State private var contentWidth: CGFloat = 0
 
   private var displayedCategories: [HistoryCategory] {
-    HistoryCategory.allCases.filter { visibleCategories.contains($0) }
+    HistoryCategory.displayedCategories(
+      showCategories: showCategories,
+      visibleCategories: visibleCategories
+    )
   }
 
   private var maxScrollOffset: CGFloat {

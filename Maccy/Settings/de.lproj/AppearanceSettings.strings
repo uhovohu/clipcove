@@ -1,7 +1,6 @@
 "Title" = "Erscheinungsbild";
 "PopupAt" = "Position des Popup-Fensters:";
 "PopupAtCursor" = "Mauszeiger";
-"PopupAtMenuBarIcon" = "Menüleistensymbol";
 "PopupAtWindowCenter" = "Fenstermitte";
 "PopupAtScreenCenter" = "Bildschirmmitte";
 "PopupAtLastPosition" = "Letzte Position";

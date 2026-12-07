@@ -17,10 +17,34 @@ nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.S
   case image
   case file
   case link
+  case video
+  case audio
+  case document
+  case archive
+  case application
+
+  static let configurableCases: [HistoryCategory] = allCases.filter { $0 != .all }
+
+  static func displayedCategories(
+    showCategories: Bool,
+    visibleCategories: Set<HistoryCategory>
+  ) -> [HistoryCategory] {
+    guard showCategories else { return [] }
+    let selected = configurableCases.filter { visibleCategories.contains($0) }
+    guard !selected.isEmpty else { return [] }
+    return [.all] + selected
+  }
 
   var id: Self { self }
 
-  var titleLocalizationKey: String { "category_\(rawValue)" }
+  var titleLocalizationKey: String {
+    switch self {
+    case .video, .audio, .document, .archive, .application:
+      return "filter_type_\(rawValue)"
+    default:
+      return "category_\(rawValue)"
+    }
+  }
   var titleKey: LocalizedStringKey { LocalizedStringKey(titleLocalizationKey) }
 
   @MainActor
@@ -32,13 +56,23 @@ nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.S
     case .pinned:
       return decorator.isPinned
     case .image:
-      return item.hasImageContent
+      return HistoryFilterType.image.matches(decorator)
     case .file:
       return !item.hasImageContent && !item.fileURLs.isEmpty
     case .link:
       return item.isLink
     case .text:
       return !item.hasImageContent && item.fileURLs.isEmpty && !item.isLink && item.hasTextContent
+    case .video:
+      return HistoryFilterType.video.matches(decorator)
+    case .audio:
+      return HistoryFilterType.audio.matches(decorator)
+    case .document:
+      return HistoryFilterType.document.matches(decorator)
+    case .archive:
+      return HistoryFilterType.archive.matches(decorator)
+    case .application:
+      return HistoryFilterType.application.matches(decorator)
     }
   }
 }
@@ -392,16 +426,30 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     Task {
-      for await visibleCategories in Defaults.updates(.visibleCategories, initial: false) {
-        if selectedCategory != .all && !visibleCategories.contains(selectedCategory) {
-          selectedCategory = .all
-        }
-        if visibleCategories.isEmpty {
-          AppState.shared.popup.categoryHeight = 0
-        }
-        AppState.shared.popup.needsResize = true
+      for await _ in Defaults.updates(.showCategories, initial: false) {
+        syncCategoryVisibility()
       }
     }
+
+    Task {
+      for await _ in Defaults.updates(.visibleCategories, initial: false) {
+        syncCategoryVisibility()
+      }
+    }
+  }
+
+  private func syncCategoryVisibility() {
+    let displayed = HistoryCategory.displayedCategories(
+      showCategories: Defaults[.showCategories],
+      visibleCategories: Defaults[.visibleCategories]
+    )
+    if selectedCategory != .all && !displayed.contains(selectedCategory) {
+      selectedCategory = .all
+    }
+    if displayed.isEmpty {
+      AppState.shared.popup.categoryHeight = 0
+    }
+    AppState.shared.popup.needsResize = true
   }
 
   @MainActor
@@ -829,7 +877,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     case .pinned:
       pinnedPool = allPinnedItems.filter(matchesFilter)
       unpinnedPool = []
-    case .text, .image, .file, .link:
+    case .text, .image, .file, .link, .video, .audio, .document, .archive, .application:
       pinnedPool = allPinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
       unpinnedPool = allUnpinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
     }

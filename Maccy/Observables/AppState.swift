@@ -4,6 +4,14 @@ import Foundation
 import Settings
 import SwiftUI
 
+enum SettingsLayout {
+  static let minimumWidth: CGFloat = 480
+  // Settings.Container adds 30pt horizontal padding on each side.
+  static let containerContentWidth: Double = Double(minimumWidth - 60)
+  static let panePadding: CGFloat = 16
+  static let paddedContentWidth: CGFloat = minimumWidth - panePadding * 2
+}
+
 @Observable
 class AppState: Sendable {
   static let shared = AppState(history: History.shared)
@@ -135,7 +143,7 @@ class AppState: Sendable {
       let toolbarItemSpacing: CGFloat = 24
       let toolbarEdgeSpacing: CGFloat = 40
       let toolbarWidth = titleWidth + CGFloat(toolbarTitles.count) * toolbarItemSpacing + toolbarEdgeSpacing
-      let minimumWidth = max(500, ceil(toolbarWidth))
+      let minimumWidth = max(SettingsLayout.minimumWidth, ceil(toolbarWidth))
       settingsWindowController = SettingsWindowController(
         panes: [
           Settings.Pane(

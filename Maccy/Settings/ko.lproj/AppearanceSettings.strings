@@ -1,7 +1,6 @@
 "Title" = "모양";
 "PopupAt" = "팝업 위치:";
 "PopupAtCursor" = "커서";
-"PopupAtMenuBarIcon" = "메뉴 아이콘";
 "PopupAtWindowCenter" = "창의 중앙";
 "PopupAtScreenCenter" = "화면 중앙";
 "PopupAtLastPosition" = "마지막 위치";

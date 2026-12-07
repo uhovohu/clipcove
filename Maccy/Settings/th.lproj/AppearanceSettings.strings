@@ -1,7 +1,6 @@
 "Title" = "หน้าตา";
 "PopupAt" = "แสดงที่:";
 "PopupAtCursor" = "Cursor";
-"PopupAtMenuBarIcon" = "เมนูไอคอน";
 "PopupAtWindowCenter" = "ตรงกลางหน้าต่าง";
 "PopupAtScreenCenter" = "ตรงกลางจอภาพ";
 "PopupAtLastPosition" = "ตำแหน่งสุดท้าย";

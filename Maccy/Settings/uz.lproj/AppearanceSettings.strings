@@ -5,7 +5,6 @@
 "PreviewDelayTooltip" = "Oldindan ko'rish qalqib chiquvchi oyna paydo bo'lguncha millisekundlarda kechiktiring.\nStandart: 1500.";
 "PopupAt" = "Qalqib chiquvchi oyna:";
 "PopupAtCursor" = "Kursor";
-"PopupAtMenuBarIcon" = "Menyu rasmi";
 "PopupAtWindowCenter" = "Markazga joylashtirish";
 "PopupAtScreenCenter" = "Ekran markazi";
 "PopupAtLastLocationReset" = "Asil holatiga qaytarish";

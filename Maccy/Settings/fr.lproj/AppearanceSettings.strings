@@ -1,7 +1,6 @@
 "Title" = "Apparence";
 "PopupAt" = "Popup sur :";
 "PopupAtCursor" = "Curseur";
-"PopupAtMenuBarIcon" = "Icône du menu";
 "PopupAtWindowCenter" = "Centre de la fenêtre";
 "PopupAtScreenCenter" = "Centre de l’écran";
 "PopupAtLastPosition" = "Dernière position";

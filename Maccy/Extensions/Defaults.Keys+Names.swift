@@ -64,8 +64,9 @@ nonisolated extension Defaults.Keys {
   static let sortBy = Key<Sorter.By>("sortBy", default: .lastCopiedAt, suite: preferencesSuite)
   static let suppressClearAlert = Key<Bool>("suppressClearAlert", default: false, suite: preferencesSuite)
   static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: false, suite: preferencesSuite)
+  static let showCategories = Key<Bool>("showCategories", default: true, suite: preferencesSuite)
   static let showHexColorSwatch = Key<Bool>("showHexColorSwatch", default: true, suite: preferencesSuite)
   static let visibleCategories = Key<Set<HistoryCategory>>(
-    "visibleCategories", default: Set(HistoryCategory.allCases), suite: preferencesSuite
+    "visibleCategories", default: Set(HistoryCategory.configurableCases), suite: preferencesSuite
   )
 }

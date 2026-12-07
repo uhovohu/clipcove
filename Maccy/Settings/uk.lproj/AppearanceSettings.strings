@@ -1,7 +1,6 @@
 "Title" = "Виявлення";
 "PopupAt" = "Спливаюче вікно:";
 "PopupAtCursor" = "Курсор";
-"PopupAtMenuBarIcon" = "Значок меню";
 "PopupAtWindowCenter" = "Центр вікна";
 "PopupAtScreenCenter" = "Центр екрану";
 "PopupAtLastPosition" = "Остання позиція";

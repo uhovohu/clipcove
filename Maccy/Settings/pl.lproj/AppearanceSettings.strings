@@ -1,7 +1,6 @@
 "Title" = "Wygląd";
 "PopupAt" = "Pozycja wyskakującego okienka:";
 "PopupAtCursor" = "Wskaźnik myszy";
-"PopupAtMenuBarIcon" = "Ikona menu";
 "PopupAtWindowCenter" = "Środek okna";
 "PopupAtScreenCenter" = "Środek ekranu";
 "PopupAtLastPosition" = "Ostatnia pozycja";

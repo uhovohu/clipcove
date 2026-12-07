@@ -1,7 +1,6 @@
 "Title" = "Appearance";
 "PopupAt" = "Popup at:";
 "PopupAtCursor" = "Cursor";
-"PopupAtMenuBarIcon" = "Menu icon";
 "PopupAtWindowCenter" = "Window center";
 "PopupAtScreenCenter" = "Screen center";
 "PopupAtLastPosition" = "Last position";
@@ -23,7 +22,8 @@
 "ShowApplicationIcons" = "Show application icons";
 "ShowHexColorSwatch" = "Show hex color swatch";
 "ShowHexColorSwatchTooltip" = "Show color swatch next to hex color codes.";
-"VisibleCategories" = "Visible categories:";
+"MenuIcon" = "Menu icon:";
 "MenuIconAnimation" = "Menu bar icon animation";
-
+"ShowCategories" = "Show categories";
+"VisibleCategoriesSelected" = "%d selected";
 "VisibleCategoriesNone" = "None";

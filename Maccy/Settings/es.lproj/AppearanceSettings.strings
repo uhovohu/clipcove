@@ -1,7 +1,6 @@
 "Title" = "Apariencia";
 "PopupAt" = "Ventana emergente en:";
 "PopupAtCursor" = "Cursor";
-"PopupAtMenuBarIcon" = "Icono del menú";
 "PopupAtWindowCenter" = "Centro de la ventana";
 "PopupAtScreenCenter" = "Centro de la pantalla";
 "PopupAtLastPosition" = "Última posición";

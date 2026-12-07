@@ -38,8 +38,12 @@ struct AdvancedSettingsPane: View {
         Text("ClearSystemClipboard", tableName: "AdvancedSettings")
       }.help(Text("ClearSystemClipboardTooltip", tableName: "AdvancedSettings"))
     }
-    .frame(minWidth: 350, maxWidth: 450)
-    .padding()
+    .frame(
+      minWidth: SettingsLayout.paddedContentWidth,
+      maxWidth: SettingsLayout.paddedContentWidth,
+      alignment: .leading
+    )
+    .padding(SettingsLayout.panePadding)
   }
 }
 

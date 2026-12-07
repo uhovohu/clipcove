@@ -1,7 +1,6 @@
 "Title" = "Izgled";
 "PopupAt" = "Skočni prozor:";
 "PopupAtCursor" = "Kursor";
-"PopupAtMenuBarIcon" = "Ikona u izborniku";
 "PopupAtWindowCenter" = "Središte prozora";
 "PopupAtScreenCenter" = "Sredina ekrana";
 "PopupAtLastPosition" = "Zadnja pozicija";

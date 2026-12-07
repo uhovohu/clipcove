@@ -16,8 +16,12 @@ struct IgnoreSettingsPane: View {
           Text("RegexpTab", tableName: "IgnoreSettings")
         }
     }
-    .frame(maxWidth: 500, minHeight: 400)
-    .padding()
+    .frame(
+      minWidth: SettingsLayout.paddedContentWidth,
+      maxWidth: SettingsLayout.paddedContentWidth,
+      minHeight: 400
+    )
+    .padding(SettingsLayout.panePadding)
   }
 }
 

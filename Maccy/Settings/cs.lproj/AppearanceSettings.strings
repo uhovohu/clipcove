@@ -1,7 +1,6 @@
 "Title" = "Vzhled";
 "PopupAt" = "Zobrazovat popup vedle:";
 "PopupAtCursor" = "Kurzoru";
-"PopupAtMenuBarIcon" = "Menu ikony";
 "PopupAtWindowCenter" = "Středu okna";
 "PopupAtScreenCenter" = "Středu obrazovky";
 "PopupAtLastPosition" = "Poslední pozice";

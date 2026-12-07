@@ -1,7 +1,6 @@
 "Title" = "Внешний Вид";
 "PopupAt" = "Всплывать у:";
 "PopupAtCursor" = "Курсора";
-"PopupAtMenuBarIcon" = "Иконки в меню";
 "PopupAtWindowCenter" = "Центра окна";
 "PopupAtScreenCenter" = "Центра экрана";
 "PopupAtLastPosition" = "Последнее положение";
