@@ -435,26 +435,6 @@ struct HeaderView: View {
 
         HStack(alignment: .center, spacing: Popup.headerActionButtonSpacing) {
           ToolbarButton {
-            controller.togglePreview()
-          } label: {
-            Image(systemName: controller.placement == .right ? "sidebar.right" : "sidebar.left")
-              .font(.system(size: Popup.previewButtonIconSize, weight: .regular))
-              .foregroundStyle(Popup.headerIconColor)
-              .frame(width: Popup.headerPreviewButtonWidth, height: Popup.headerButtonHeight)
-              .background(
-                RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
-                  .fill(controller.isOpen ? Popup.selectionColor : Color.clear)
-              )
-              .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
-          }
-          .shortcutKeyHelp(
-            name: .togglePreview,
-            key: controller.isOpen ? "ClosePreview" : "OpenPreview",
-            tableName: "PreviewItemView",
-            replacementKey: "previewKey"
-          )
-
-          ToolbarButton {
             appState.popup.toggleFilterPopover()
           } label: {
             Image(
@@ -478,6 +458,26 @@ struct HeaderView: View {
           )
           .help(Text("filter_tooltip"))
           .accessibilityLabel(Text("filter_tooltip"))
+
+          ToolbarButton {
+            controller.togglePreview()
+          } label: {
+            Image(systemName: controller.placement == .right ? "sidebar.right" : "sidebar.left")
+              .font(.system(size: Popup.previewButtonIconSize, weight: .regular))
+              .foregroundStyle(Popup.headerIconColor)
+              .frame(width: Popup.headerPreviewButtonWidth, height: Popup.headerButtonHeight)
+              .background(
+                RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
+                  .fill(controller.isOpen ? Popup.selectionColor : Color.clear)
+              )
+              .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
+          }
+          .shortcutKeyHelp(
+            name: .togglePreview,
+            key: controller.isOpen ? "ClosePreview" : "OpenPreview",
+            tableName: "PreviewItemView",
+            replacementKey: "previewKey"
+          )
         }
       }
       .padding(.leading, Popup.headerHorizontalPadding)
@@ -486,10 +486,6 @@ struct HeaderView: View {
 
       Divider()
     }
-    .opacity(appState.searchVisible ? 1 : 0)
-    .accessibilityHidden(!appState.searchVisible)
-    .frame(maxHeight: appState.searchVisible ? nil : 0, alignment: .top)
-    .clipped()
     .animation(.default.speed(3), value: appState.navigator.leadSelection)
     .background(.clear)
     .readHeight(appState, into: \.popup.headerHeight)
@@ -498,45 +494,55 @@ struct HeaderView: View {
 
 struct CategoryTabsView: View {
   @Binding var selectedCategory: HistoryCategory
+  @Default(.visibleCategories) private var visibleCategories
   @Environment(AppState.self) private var appState
+
+  private var displayedCategories: [HistoryCategory] {
+    HistoryCategory.allCases.filter { visibleCategories.contains($0) }
+  }
 
   var body: some View {
     VStack(spacing: 0) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: Popup.categoryPillSpacing) {
-          ForEach(HistoryCategory.allCases) { category in
-            let isSelected = selectedCategory == category
-            Button {
-              selectedCategory = category
-            } label: {
-              Text(category.titleKey)
-                .font(.system(size: Popup.categoryFontSize, weight: .regular))
-                .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.85))
-                .fixedSize()
-                .padding(.horizontal, Popup.categoryPillHorizontalPadding)
-                .frame(height: Popup.categoryPillHeight)
-                .background(
-                  Capsule()
-                    .fill(isSelected ? Color.primary.opacity(0.09) : Color.clear)
-                )
-                .overlay(
-                  Capsule()
-                    .strokeBorder(
-                      Color.primary.opacity(isSelected ? 0.22 : 0.14),
-                      lineWidth: 1
-                    )
-                )
-                .contentShape(Capsule())
+      if !displayedCategories.isEmpty {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: Popup.categoryPillSpacing) {
+            ForEach(displayedCategories) { category in
+              let isSelected = selectedCategory == category
+              Button {
+                selectedCategory = category
+              } label: {
+                Text(category.titleKey)
+                  .font(.system(size: Popup.categoryFontSize, weight: .regular))
+                  .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.85))
+                  .fixedSize()
+                  .padding(.horizontal, Popup.categoryPillHorizontalPadding)
+                  .frame(height: Popup.categoryPillHeight)
+                  .background(
+                    Capsule()
+                      .fill(isSelected ? Color.primary.opacity(0.09) : Color.clear)
+                  )
+                  .overlay(
+                    Capsule()
+                      .strokeBorder(
+                        Color.primary.opacity(isSelected ? 0.22 : 0.14),
+                        lineWidth: 1
+                      )
+                  )
+                  .contentShape(Capsule())
+              }
+              .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
           }
+          .padding(.horizontal, Popup.categoryHorizontalPadding)
         }
-        .padding(.horizontal, Popup.categoryHorizontalPadding)
-      }
-      .frame(height: Popup.categoryBarHeight)
+        .frame(height: Popup.categoryBarHeight)
 
-      Divider()
+        Divider()
+      }
     }
     .readHeight(appState, into: \.popup.categoryHeight)
+    .onChange(of: appState.popup.categoryHeight) {
+      appState.popup.needsResize = true
+    }
   }
 }

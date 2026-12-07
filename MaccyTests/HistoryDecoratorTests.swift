@@ -7,7 +7,6 @@ extension SharedStateTests {
   @MainActor
   final class HistoryItemDecoratorTests {
     let savedHighlightMatch = Defaults[.highlightMatch]
-    let savedImageMaxHeight = Defaults[.imageMaxHeight]
 
     var firstCopiedAt: Date! {
       let formatter = DateFormatter()
@@ -23,11 +22,9 @@ extension SharedStateTests {
 
     init() {
       Defaults[.highlightMatch] = .bold
-      Defaults[.imageMaxHeight] = 40
     }
 
     deinit {
-      Defaults[.imageMaxHeight] = savedImageMaxHeight
       Defaults[.highlightMatch] = savedHighlightMatch
     }
 
@@ -77,7 +74,7 @@ extension SharedStateTests {
       let image = try #require(NSImage(named: "NSApplicationIcon"))
       let itemDecorator = historyItemDecorator(image)
       itemDecorator.sizeImages()
-      #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: 40, height: 40))
+      #expect(try #require(itemDecorator.thumbnailImage).size == HistoryItemDecorator.thumbnailImageSize)
     }
 
     @Test("File", arguments: ["/tmp/foo.bar", "/tmp/产品培训/产品培训.txt"])

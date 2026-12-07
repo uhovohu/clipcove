@@ -19,8 +19,6 @@ struct ContentView: View {
             HistoryListView(
               searchQuery: $appState.history.searchQuery
             )
-
-            FooterView(footer: appState.footer)
           }
           .animation(.default.speed(3), value: appState.history.items)
           .animation(
@@ -38,7 +36,6 @@ struct ContentView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, appState.popup.isPresented ? .active : .background)

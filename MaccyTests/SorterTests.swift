@@ -7,7 +7,6 @@ extension SharedStateTests {
   @MainActor
   final class SorterTests {
     let savedPinOrder = Defaults[.pinOrder]
-    let savedPinTo = Defaults[.pinTo]
     let sorter = Sorter()
 
     let item1: HistoryItem
@@ -23,7 +22,6 @@ extension SharedStateTests {
 
     deinit {
       Defaults[.pinOrder] = savedPinOrder
-      Defaults[.pinTo] = savedPinTo
     }
 
     @Test("Sort by last copied at")
@@ -43,20 +41,9 @@ extension SharedStateTests {
 
     @Test("Pinned items go to the top")
     func sortByPinToTop() {
-      Defaults[.pinTo] = .top
-
       item1.pin = "a"
       item3.pin = "b"
       #expect(sorter.sort([item1, item2, item3], by: .lastCopiedAt) == [item1, item3, item2])
-    }
-
-    @Test("Pinned items go to the bottom")
-    func sortByPinToBottom() {
-      Defaults[.pinTo] = .bottom
-
-      item1.pin = "a"
-      item3.pin = "b"
-      #expect(sorter.sort([item1, item2, item3], by: .lastCopiedAt) == [item2, item1, item3])
     }
 
     private static func historyItem(

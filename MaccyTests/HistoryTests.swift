@@ -10,7 +10,6 @@ extension SharedStateTests {
     let savedSize = Defaults[.size]
     let savedSortBy = Defaults[.sortBy]
     let savedPinOrder = Defaults[.pinOrder]
-    let savedPinTo = Defaults[.pinTo]
     let history = History.shared
 
     init() {
@@ -18,14 +17,12 @@ extension SharedStateTests {
       Defaults[.size] = 10
       Defaults[.sortBy] = .firstCopiedAt
       Defaults[.pinOrder] = PinOrder()
-      Defaults[.pinTo] = .bottom
     }
 
     deinit {
       Defaults[.size] = savedSize
       Defaults[.sortBy] = savedSortBy
       Defaults[.pinOrder] = savedPinOrder
-      Defaults[.pinTo] = savedPinTo
     }
 
     @Test("Default is empty")
@@ -360,36 +357,6 @@ extension SharedStateTests {
       #expect(history.items.count == 5)
       #expect(history.items.contains(items[10]))
       #expect(!history.items.contains(items[5]))
-    }
-
-    @Test("Re-adding bottom-most pinned item at full capacity")
-    func readdingBottomMostPinnedItemAtFullCapacity() {
-      // Regression test for a crash when re-copying (invoking) the bottom-most
-      // pinned item while history is at full capacity and pins are sorted to the
-      // bottom. The stale insert index used to trap with an out-of-bounds insert.
-      // Issue link: https://github.com/p0deje/Maccy/issues/1466
-      // `pinTo` is restored to its default value(.top) in `deinit`.
-      Defaults[.pinTo] = .bottom
-
-      // Pin an item; `history.togglePin` re-sorts `all`, so with `.bottom` the
-      // pinned item ends up as the last element.
-      let pinned = history.add(historyItem("pinned"))
-      history.togglePin(pinned)
-
-      // Fill unpinned history to full capacity.
-      for index in 0..<Defaults[.size] {
-        history.add(historyItem(String(index)))
-      }
-
-      #expect(history.items.last == pinned)
-
-      // Re-copy the pinned item. It is detected as a duplicate, removed and
-      // re-inserted while `limitHistorySize` trims an exceeding unpinned item.
-      // Before the fix this inserted at a stale, out-of-bounds index and crashed.
-      let readded = history.add(historyItem("pinned"))
-
-      #expect(history.items.contains(readded))
-      #expect(history.items.filter(\.isPinned).count == 1)
     }
 
     @Test("Removing")

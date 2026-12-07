@@ -77,9 +77,7 @@ struct HistoryListView: View {
   @Environment(ModifierFlags.self) private var modifierFlags
   @Environment(\.scenePhase) private var scenePhase
 
-  @Default(.pinTo) private var pinTo
   @Default(.previewDelay) private var previewDelay
-  @Default(.showFooter) private var showFooter
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.pinnedItems
@@ -110,23 +108,10 @@ struct HistoryListView: View {
     return Popup.verticalPadding
   }
 
-  private var bottomPadding: CGFloat {
-    return showFooter
-      ? Popup.verticalSeparatorPadding
-      : Popup.verticalPadding
-  }
-
   private func topSeparator() -> some View {
     Divider()
       .padding(.horizontal, Popup.horizontalSeparatorPadding)
       .padding(.top, Popup.verticalSeparatorPadding)
-  }
-
-  @ViewBuilder
-  private func bottomSeparator() -> some View {
-    Divider()
-      .padding(.horizontal, Popup.horizontalSeparatorPadding)
-      .padding(.bottom, Popup.verticalSeparatorPadding)
   }
 
   @ViewBuilder
@@ -137,13 +122,11 @@ struct HistoryListView: View {
   }
 
   var body: some View {
-    let topPinsVisible = pinTo == .top && pinsVisible
-    let bottomPinsVisible = pinTo == .bottom && pinsVisible
+    let topPinsVisible = pinsVisible
     let historyEmpty = scrollItems.isEmpty
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
-    let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
-    let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
+    let scrollBottomPadding = Popup.verticalPadding
 
     VStack(spacing: 0) {
       if let stack = appState.history.pasteStack,
@@ -163,9 +146,6 @@ struct HistoryListView: View {
 
       if topSeparatorVisible {
         topSeparator()
-      } else if showFooter && historyEmpty {
-        Spacer()
-          .frame(height: Popup.verticalSeparatorPadding)
       }
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
@@ -223,18 +203,5 @@ struct HistoryListView: View {
       .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
     }
     .accessibilityIdentifier("history-scroll-view")
-
-    VStack(spacing: 0) {
-      if bottomSeparatorVisible {
-        bottomSeparator()
-      }
-
-      if bottomPinsVisible {
-        PinsView(items: pinnedItems)
-          .padding(.horizontal, Popup.horizontalPadding)
-      }
-    }
-    .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
-    .readHeight(appState, into: \.popup.extraBottomHeight)
   }
 }

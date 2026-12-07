@@ -93,8 +93,6 @@ class Popup {
   var headerHeight: CGFloat = 0
   var categoryHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
-  var extraBottomHeight: CGFloat = 0
-  var footerHeight: CGFloat = 0
 
   var currentWidth: CGFloat {
     Self.width + (AppState.shared.preview.isOpen ? AppState.shared.preview.slideoutWidth : 0)
@@ -178,8 +176,7 @@ class Popup {
 
   @discardableResult
   func activateSearchFieldForTyping() -> Bool {
-    guard Defaults[.showSearch],
-          let searchField,
+    guard let searchField,
           let window = searchField.window else {
       return false
     }
@@ -213,7 +210,7 @@ class Popup {
   }
 
   private func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
-    return historyListHeight + headerHeight + categoryHeight + extraTopHeight + extraBottomHeight + footerHeight
+    return historyListHeight + headerHeight + categoryHeight + extraTopHeight
   }
 
   // List height to apply once the filter popover closes; resizing the main

@@ -7,15 +7,7 @@
 "PopupAtLastPosition" = "";
 "PopupAtLastLocationReset" = "";
 "PopupAtTooltip" = "";
-"SearchVisibilityAlways" = "";
-"SearchVisibilityDuringSearch" = "";
 "ActiveScreen" = "";
-"PinTo" = "";
-"PinToTop" = "";
-"PinToBottom" = "";
-"PinToTooltip" = "";
-"ImageHeight" = "";
-"ImageHeightTooltip" = "";
 "OpenPreviewAutomatically" = "Άνοιγμα προεπισκόπησης αυτόματα";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
@@ -28,11 +20,6 @@
 "ShowSpecialSymbols" = "";
 "ShowSpecialSymbolsTooltip" = "";
 "ShowMenuIcon" = "";
-"ShowRecentCopyInMenuBar" = "";
-"ShowSearchField" = "";
-"ShowTitleBeforeSearchField" = "";
 "ShowApplicationIcons" = "";
-"ShowFooter" = "";
-"OpenPreferencesWarning" = "";
 "ShowHexColorSwatch" = "Εμφάνιση δείγματος δεκαεξαδικού χρώματος";
 "ShowHexColorSwatchTooltip" = "Εμφάνιση δείγματος χρώματος δίπλα σε δεκαεξαδικούς κωδικούς χρωμάτων.";

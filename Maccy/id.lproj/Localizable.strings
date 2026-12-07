@@ -1,12 +1,3 @@
-"clear_all_tooltip" = "Bersihkan semuanya.";
-"clear_tooltip" = "Bersihkan item yang tak disematkan.\nKlik item dengan ⇧ untuk bersihkan.";
-"about_tooltip" = "Baca selengkapnya mengenai aplikasi.";
-"quit_tooltip" = "Keluar aplikasi.";
-"clear" = "Bersihkan";
-"clear_all" = "Bersihkan semua";
-"about" = "Mengenai";
-"quit" = "Keluar";
-"preferences" = "Pengaturan…";
 "search_placeholder" = "Ketik untuk mencari…";
 "clear_alert_message" = "Apakah Anda yakin ingin menghapus riwayat?";
 "clear_alert_comment" = "Ini tidak dapat dibatalkan.";

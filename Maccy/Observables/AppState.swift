@@ -6,14 +6,13 @@ import SwiftUI
 
 @Observable
 class AppState: Sendable {
-  static let shared = AppState(history: History.shared, footer: Footer())
+  static let shared = AppState(history: History.shared)
 
   let multiSelectionEnabled = false
 
   var appDelegate: AppDelegate?
   var popup: Popup
   var history: History
-  var footer: Footer
   var navigator: NavigationManager
   var preview: SlideoutController
 
@@ -27,29 +26,13 @@ class AppState: Sendable {
       || suppressMainPopoverCloseForFilter
   }
 
-  var searchVisible: Bool {
-    if !Defaults[.showSearch] { return false }
-    switch Defaults[.searchVisibility] {
-    case .always: return true
-    case .duringSearch: return !history.searchQuery.isEmpty
-    }
-  }
-
-  var menuIconText: String {
-    var title = history.firstUnpinnedItem?.text.shortened(to: 100)
-      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    title.unicodeScalars.removeAll(where: CharacterSet.newlines.contains)
-    return title.shortened(to: 20)
-  }
-
   private let about = About()
   private var settingsWindowController: SettingsWindowController?
 
-  init(history: History, footer: Footer) {
+  init(history: History) {
     self.history = history
-    self.footer = footer
     popup = Popup()
-    navigator = NavigationManager(history: history, footer: footer)
+    navigator = NavigationManager(history: history)
     preview = SlideoutController()
   }
 
@@ -62,16 +45,44 @@ class AppState: Sendable {
       } else {
         history.select(navigator.selection.first, flags: modifierFlags)
       }
-    } else if let item = footer.selectedItem {
-      // TODO: Use item.suppressConfirmation, but it's not updated!
-      if item.confirmation != nil, Defaults[.suppressClearAlert] == false {
-        item.showConfirmation = true
-      } else {
-        item.action()
-      }
     } else {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
+    }
+  }
+
+  @MainActor
+  func clearHistory(all: Bool = false) {
+    let performClear = {
+      if all {
+        self.history.clearAll()
+      } else {
+        self.history.clear()
+      }
+    }
+
+    if Defaults[.suppressClearAlert] {
+      performClear()
+      return
+    }
+
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = NSLocalizedString("clear_alert_message", comment: "")
+    alert.informativeText = NSLocalizedString("clear_alert_comment", comment: "")
+    let confirmButton = alert.addButton(withTitle: NSLocalizedString("clear_alert_confirm", comment: ""))
+    confirmButton.hasDestructiveAction = true
+    confirmButton.setAccessibilityIdentifier("confirmation-confirm")
+    alert.addButton(withTitle: NSLocalizedString("clear_alert_cancel", comment: ""))
+    alert.showsSuppressionButton = true
+
+    NSApp.activate(ignoringOtherApps: true)
+    let response = alert.runModal()
+    if alert.suppressionButton?.state == .on {
+      Defaults[.suppressClearAlert] = true
+    }
+    if response == .alertFirstButtonReturn {
+      performClear()
     }
   }
 

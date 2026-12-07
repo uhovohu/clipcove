@@ -7,15 +7,7 @@
 "PopupAtLastPosition" = "";
 "PopupAtLastLocationReset" = "";
 "PopupAtTooltip" = "";
-"SearchVisibilityAlways" = "";
-"SearchVisibilityDuringSearch" = "";
 "ActiveScreen" = "";
-"PinTo" = "";
-"PinToTop" = "";
-"PinToBottom" = "";
-"PinToTooltip" = "";
-"ImageHeight" = "";
-"ImageHeightTooltip" = "";
 "OpenPreviewAutomatically" = "باز کردن خودکار پیش‌نمایش";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
@@ -28,11 +20,6 @@
 "ShowSpecialSymbols" = "";
 "ShowSpecialSymbolsTooltip" = "";
 "ShowMenuIcon" = "";
-"ShowRecentCopyInMenuBar" = "";
-"ShowSearchField" = "";
-"ShowTitleBeforeSearchField" = "";
 "ShowApplicationIcons" = "";
-"ShowFooter" = "";
-"OpenPreferencesWarning" = "";
 "ShowHexColorSwatch" = "نمایش نمونه رنگ هگزادسیمال";
 "ShowHexColorSwatchTooltip" = "نمایش نمونه رنگ در کنار کدهای رنگ هگزادسیمال.";

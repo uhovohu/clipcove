@@ -18,21 +18,11 @@ enum PopupKeyHandler {
 
     switch KeyChord(event) {
     case .clearHistory:
-      appState.footer.triggerClear()
+      appState.clearHistory()
       return true
     case .clearHistoryAll:
-      if let item = appState.footer.items.first(where: { $0.title == "clear_all" }),
-         item.confirmation != nil,
-         let suppressConfirmation = item.suppressConfirmation {
-        if suppressConfirmation.wrappedValue {
-          item.action()
-        } else {
-          item.showConfirmation = true
-        }
-        return true
-      } else {
-        return false
-      }
+      appState.clearHistory(all: true)
+      return true
     case .clearSearch:
       appState.history.searchQuery = ""
       return true

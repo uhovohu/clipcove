@@ -7,15 +7,7 @@
 "PopupAtLastPosition" = "Legutóbbi pozíció";
 "PopupAtLastLocationReset" = "Pozíció visszaállítása";
 "PopupAtTooltip" = "Változtasd meg a felugrás helyét.\nAlapértelmezett: Kurzor.";
-"SearchVisibilityAlways" = "Mindig";
-"SearchVisibilityDuringSearch" = "A keresés során";
 "ActiveScreen" = "Aktív képernyő";
-"PinTo" = "Kitűzés:";
-"PinToTop" = "Fent";
-"PinToBottom" = "Lent";
-"PinToTooltip" = "Változtasd meg a kitűzött elemek helyét.\nAlapértelmezett: Fent.";
-"ImageHeight" = "Kép magassága:";
-"ImageHeightTooltip" = "Az előnézeti kép maximum magassága.\nAlapértelmezett: 40.\nTipp: Allítsd 16-ra, hogy akkora legyen, mint a szövegek.";
 "OpenPreviewAutomatically" = "Előnézet automatikus megnyitása";
 "PreviewDelay" = "Előnézet késleltetése:";
 "PreviewDelayTooltip" = "A késleltetés milliszekundumokban mielőtt a felugró előnézet megjelenik.\nAlapértelmezett: 1500.";
@@ -28,11 +20,6 @@
 "ShowSpecialSymbols" = "Speciális karakterek megjelenítése";
 "ShowSpecialSymbolsTooltip" = "Az újsorok, tabulátorok, kezdő és záró szóközök megjelenítése speciális szimbólumokkal.";
 "ShowMenuIcon" = "Menü ikon megjelenítése";
-"ShowRecentCopyInMenuBar" = "Legutóbbi másolás megjelenítése a menü ikon mellett";
-"ShowSearchField" = "Keresőmező megjelenítése";
-"ShowTitleBeforeSearchField" = "Cím megjelenítése a keresőmező előtt";
-"ShowFooter" = "Lábléc megjelenítése";
 "ShowApplicationIcons" = "Alkalmazás ikonok megjelenítése";
-"OpenPreferencesWarning" = "⚠️ Nyomd meg a ⌘, (command+comma) gombot a Preferenciák megnyitásához, ha a lábléc el van rejtve.";
 "ShowHexColorSwatch" = "Hex színminta megjelenítése";
 "ShowHexColorSwatchTooltip" = "Színminta megjelenítése a hex színkódok mellett.";

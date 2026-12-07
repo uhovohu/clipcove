@@ -4,11 +4,9 @@ import SwiftUI
 @Observable
 class NavigationManager { // swiftlint:disable:this type_body_length
   private var history: History
-  private var footer: Footer
 
-  init(history: History, footer: Footer) {
+  init(history: History) {
     self.history = history
-    self.footer = footer
   }
 
   var selection: Selection<HistoryItemDecorator> = Selection() {
@@ -22,9 +20,6 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   var leadSelection: UUID? {
     if let item = leadHistoryItem {
       return item.id
-    }
-    if let footerItem = footer.selectedItem {
-      return footerItem.id
     }
     return history.pasteStack?.id
   }
@@ -95,17 +90,15 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   func select(id: UUID) {
     if let item = history.items.first(where: { $0.id == id }) {
-      select(item: item, footerItem: nil)
-    } else if let item = footer.items.first(where: { $0.id == id }) {
-      select(item: nil, footerItem: item)
+      select(item: item)
     } else {
-      select(item: nil, footerItem: nil)
+      select(item: nil)
     }
   }
 
-  func select(item: HistoryItemDecorator? = nil, footerItem: FooterItem? = nil) {
+  func select(item: HistoryItemDecorator? = nil) {
     withTransaction(Transaction()) {
-      selectWithoutScrolling(item: item, footerItem: footerItem)
+      selectWithoutScrolling(item: item)
       scroll(to: item?.id, item: item)
     }
   }
@@ -168,54 +161,34 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   func selectWithoutScrolling(id: UUID) {
     if let stack = history.pasteStack,
        stack.id == id {
-      selectWithoutScrolling(item: nil, footerItem: nil)
+      selectWithoutScrolling(item: nil)
     } else if let item = history.items.first(where: { $0.id == id }) {
       if !isMultiSelectInProgress {
-        selectWithoutScrolling(item: item, footerItem: nil)
+        selectWithoutScrolling(item: item)
       }
-    } else if let item = footer.items.first(where: { $0.id == id }) {
-      selectWithoutScrolling(item: nil, footerItem: item)
     } else {
-      selectWithoutScrolling(item: nil, footerItem: nil)
+      selectWithoutScrolling(item: nil)
     }
   }
 
-  func selectWithoutScrolling(
-    item: HistoryItemDecorator? = nil,
-    footerItem: FooterItem? = nil
-  ) {
+  func selectWithoutScrolling(item: HistoryItemDecorator? = nil) {
     if let item = item {
       selectInHistory(item)
-    } else if let footerItem = footerItem {
-      selectInFooter(footerItem)
     } else {
       leadHistoryItem = nil
       selection = .init()
-      footer.selectedItem = nil
     }
   }
 
   private func selectInHistory(_ item: HistoryItemDecorator) {
     leadHistoryItem = item
     selection = .init(items: [item])
-    footer.selectedItem = nil
   }
 
-  private func selectInFooter(_ item: FooterItem) {
-    leadHistoryItem = nil
-    if !isMultiSelectInProgress {
-      selection = .init()
-    }
-    footer.selectedItem = item
-  }
-
-  private func selectFromKeyboardNavigation(
-    item: HistoryItemDecorator? = nil,
-    footerItem: FooterItem? = nil
-  ) {
+  private func selectFromKeyboardNavigation(item: HistoryItemDecorator? = nil) {
     isKeyboardNavigating = true
     isManualMultiSelect = false
-    select(item: item, footerItem: footerItem)
+    select(item: item)
   }
 
   private func extendHistorySelectionFromKeyboardNavigation(
@@ -246,12 +219,6 @@ class NavigationManager { // swiftlint:disable:this type_body_length
       } else {
         highlightFirst()
       }
-    } else if let footerItem = footer.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = footer.visibleItem(before: footerItem) {
-        selectFromKeyboardNavigation(footerItem: nextItem)
-      } else if let nextItem = history.lastVisibleItem {
-        selectFromKeyboardNavigation(item: nextItem)
-      }
     }
   }
 
@@ -266,37 +233,15 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
       if let nextItem = history.visibleItem(after: historyItem) {
         selectFromKeyboardNavigation(item: nextItem)
-      } else if let nextItem = footer.firstVisibleItem {
-        selectFromKeyboardNavigation(footerItem: nextItem)
       } else if allowCycle {
-        highlightFirst()
-      }
-    } else if let footerItem = footer.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = footer.visibleItem(after: footerItem) {
-        selectFromKeyboardNavigation(footerItem: nextItem)
-      } else if let nextItem = footer.firstVisibleItem {
-        selectFromKeyboardNavigation(footerItem: nextItem)
-      } else if allowCycle {
-        // End of footer; cycle to the beginning
         highlightFirst()
       }
     }
   }
 
   func highlightLast() {
-    guard let lead = leadSelection else { return }
-
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if historyItem == history.lastVisibleItem,
-         let nextItem = footer.firstVisibleItem {
-        selectFromKeyboardNavigation(footerItem: nextItem)
-      } else {
-        selectFromKeyboardNavigation(item: history.lastVisibleItem)
-      }
-    } else if footer.selectedItem != nil {
-      selectFromKeyboardNavigation(footerItem: footer.lastVisibleItem)
-    } else {
-      selectFromKeyboardNavigation(footerItem: footer.firstVisibleItem)
+    if let item = history.lastVisibleItem {
+      selectFromKeyboardNavigation(item: item)
     }
   }
 

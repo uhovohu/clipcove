@@ -70,9 +70,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return menu
   }()
 
-  // Base accessibility label for the status item; kept separate from the optional
-  // dynamic `title` (recent copy text) so VoiceOver always announces something
-  // meaningful even when that preference is off or the app is disabled.
+  // Accessibility label for the status item so VoiceOver always announces something
+  // meaningful including when clipboard recording is paused.
   private func updateStatusItemAccessibilityLabel() {
     var accessibilityLabel = NSLocalizedString("status_item_accessibility_label", comment: "")
     if isStatusItemDisabled {
@@ -108,17 +107,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     Task {
       for await value in Defaults.updates(.menuIcon, initial: false) {
         statusItem.button?.image = value.image
-      }
-    }
-
-    synchronizeMenuIconText()
-    Task {
-      for await value in Defaults.updates(.showRecentCopyInMenuBar) {
-        if value {
-          statusItem.button?.title = AppState.shared.menuIconText
-        } else {
-          statusItem.button?.title = ""
-        }
       }
     }
 
@@ -175,19 +163,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @MainActor
   private func migrateUserDefaults() {
-    ensureMigration(key: "2024-07-01-version-2") {
-      // Start 2.x from scratch.
-      Defaults.reset(.migrations)
-
-      // Inverse hide* configuration keys.
-      Defaults[.showFooter] = !UserDefaults.standard.bool(forKey: "hideFooter")
-      Defaults[.showSearch] = !UserDefaults.standard.bool(forKey: "hideSearch")
-      Defaults[.showTitle] = !UserDefaults.standard.bool(forKey: "hideTitle")
-      UserDefaults.standard.removeObject(forKey: "hideFooter")
-      UserDefaults.standard.removeObject(forKey: "hideSearch")
-      UserDefaults.standard.removeObject(forKey: "hideTitle")
-    }
-
     ensureMigration(key: "2025-07-04-add-jpeg-heic") {
       var types = Defaults[.enabledPasteboardTypes]
       if !types.isDisjoint(with: StorageType.images.types) {
@@ -280,7 +255,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc
   private func clearHistoryFromMenu() {
-    AppState.shared.footer.triggerClear()
+    AppState.shared.clearHistory()
   }
 
   @objc
@@ -291,19 +266,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc
   private func quitFromMenu() {
     AppState.shared.quit()
-  }
-
-  private func synchronizeMenuIconText() {
-    _ = withObservationTracking {
-      AppState.shared.menuIconText
-    } onChange: {
-      DispatchQueue.main.async {
-        if Defaults[.showRecentCopyInMenuBar] {
-          self.statusItem.button?.title = AppState.shared.menuIconText
-        }
-        self.synchronizeMenuIconText()
-      }
-    }
   }
 
   private func disableUnusedGlobalHotkeys() {

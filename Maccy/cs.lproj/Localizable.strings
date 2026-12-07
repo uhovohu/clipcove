@@ -1,17 +1,8 @@
 "search_placeholder" = "piš pro hledání…";
-"about_tooltip" = "Přečíst si víc o aplikaci.";
-"clear_all_tooltip" = "Odebrat všechny položky.";
-"clear_all" = "Odebrat všechny";
-"quit" = "Ukončit";
-"preferences" = "Předvolby…";
 "clear_alert_message" = "Opravdu chceš vymazat historii?";
 "clear_alert_comment" = "Tuto akci nemůžeš vrátit.";
 "clear_alert_cancel" = "Zrušit";
 "clear_alert_confirm" = "Vymazat";
-"clear" = "Vyčistit";
-"clear_tooltip" = "Odebrat nepřipnuté položky.\nVyber s ⇧ pro odebrání všech.";
-"quit_tooltip" = "Ukončit aplikaci.";
-"about" = "O aplikaci";
 "copy_modifiers_config" = "• Vyber se stisknutím %@ pro zkopírování položky.";
 "format_modifiers_config" = "• Vyber se stisknutím %@ pro zkopírování, odstranění formátování a vložení položky.";
 "status_item_accessibility_label" = "Nook — historie schránky";

@@ -7,15 +7,7 @@
 "PopupAtLastPosition" = "";
 "PopupAtLastLocationReset" = "";
 "PopupAtTooltip" = "";
-"SearchVisibilityAlways" = "";
-"SearchVisibilityDuringSearch" = "";
 "ActiveScreen" = "";
-"PinTo" = "";
-"PinToTop" = "";
-"PinToBottom" = "";
-"PinToTooltip" = "";
-"ImageHeight" = "";
-"ImageHeightTooltip" = "";
 "OpenPreviewAutomatically" = "Öppna förhandsvisning automatiskt";
 "PreviewDelay" = "";
 "PreviewDelayTooltip" = "";
@@ -28,11 +20,6 @@
 "ShowSpecialSymbols" = "";
 "ShowSpecialSymbolsTooltip" = "";
 "ShowMenuIcon" = "";
-"ShowRecentCopyInMenuBar" = "";
-"ShowSearchField" = "";
-"ShowTitleBeforeSearchField" = "";
 "ShowApplicationIcons" = "";
-"ShowFooter" = "";
-"OpenPreferencesWarning" = "";
 "ShowHexColorSwatch" = "Visa hexadecimalt färgprov";
 "ShowHexColorSwatchTooltip" = "Visa färgprov bredvid hexadecimala färgkoder.";

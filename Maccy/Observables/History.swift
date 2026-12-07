@@ -10,7 +10,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum HistoryCategory: String, CaseIterable, Identifiable {
+nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.Serializable {
   case all
   case pinned
   case text
@@ -31,6 +31,7 @@ enum HistoryCategory: String, CaseIterable, Identifiable {
     }
   }
 
+  @MainActor
   func matches(_ decorator: HistoryItemDecorator) -> Bool {
     let item = decorator.item
     switch self {
@@ -265,12 +266,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var pasteStack: PasteStack?
 
   var items: ConcatenatedCollection<HistoryItemDecorator> {
-    switch Defaults[.pinTo] {
-    case .top:
-      ConcatenatedCollection(pinnedItems, unpinnedItems)
-    case .bottom:
-      ConcatenatedCollection(unpinnedItems, pinnedItems)
-    }
+    ConcatenatedCollection(pinnedItems, unpinnedItems)
   }
   var pinnedItems: [HistoryItemDecorator] {
     isFiltered ? filteredPinnedItems : allPinnedItems
@@ -398,22 +394,20 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     Task {
-      for await _ in Defaults.updates(.pinTo, initial: false) {
-        try? await load()
-      }
-    }
-
-    Task {
       for await _ in Defaults.updates(.showSpecialSymbols, initial: false) {
         updateTitlesForSpecialSymbols()
       }
     }
 
     Task {
-      for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
-        for item in items {
-          item.cleanupImages()
+      for await visibleCategories in Defaults.updates(.visibleCategories, initial: false) {
+        if selectedCategory != .all && !visibleCategories.contains(selectedCategory) {
+          selectedCategory = .all
         }
+        if visibleCategories.isEmpty {
+          AppState.shared.popup.categoryHeight = 0
+        }
+        AppState.shared.popup.needsResize = true
       }
     }
   }

@@ -45,12 +45,7 @@ class Sorter {
       return !orderedPinSet.contains(pin)
     }
 
-    switch Defaults[.pinTo] {
-    case .top:
-      return orderedPinned + sortedUnpinned
-    case .bottom:
-      return sortedUnpinned + orderedPinned
-    }
+    return orderedPinned + sortedUnpinned
   }
 
   private func bySortingAlgorithm(_ lhs: HistoryItem, _ rhs: HistoryItem, _ by: By) -> Bool {
