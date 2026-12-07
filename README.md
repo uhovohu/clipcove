@@ -38,6 +38,17 @@ Clipcove is an independent project based on [Maccy](https://github.com/p0deje/Ma
 
 To paste automatically every time you pick an item, turn on "Paste automatically" in Settings.
 
+## Install
+
+1. Download `Clipcove-x.y.z.dmg` from [Releases](https://github.com/uhovohu/clipcove/releases/latest), open it, and drag Clipcove into Applications.
+2. Clipcove is not signed with an Apple Developer ID, so macOS blocks it on first launch. Run this once in Terminal, then open Clipcove normally:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Clipcove.app
+```
+
+Works on both Apple silicon and Intel Macs.
+
 ## Requirements
 
 - macOS 14 Sonoma or later

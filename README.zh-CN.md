@@ -38,6 +38,17 @@ Clipcove 是独立维护的项目，基于 Alex Rodionov 的 [Maccy](https://git
 
 想让每次选中条目都自动粘贴，在设置里打开"自动粘贴"。
 
+## 安装
+
+1. 从 [Releases](https://github.com/uhovohu/clipcove/releases/latest) 下载 `Clipcove-x.y.z.dmg`，打开后把 Clipcove 拖进"应用程序"。
+2. Clipcove 没有用 Apple 开发者证书签名，第一次打开会被系统拦下。在"终端"里运行一次下面这行，之后就能正常打开：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Clipcove.app
+```
+
+Apple 芯片和 Intel 的 Mac 都能用。
+
 ## 系统要求
 
 - macOS 14 Sonoma 或更新版本
