@@ -86,6 +86,10 @@ struct AppearanceSettingsPane: View {
           .accessibilityLabel(Text("PopupAtMenuBarIcon", tableName: "AppearanceSettings"))
         }
 
+        Defaults.Toggle(key: .menuIconAnimation) {
+          Text("MenuIconAnimation", tableName: "AppearanceSettings")
+        }
+
         Defaults.Toggle(key: .showApplicationIcons) {
           Text("ShowApplicationIcons", tableName: "AppearanceSettings")
         }

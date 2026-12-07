@@ -113,16 +113,14 @@ struct ToolbarView: View {
   }
 
   var body: some View {
-    HStack {
+    HStack(spacing: Popup.headerActionButtonSpacing) {
       if !appState.navigator.selection.isEmpty {
-        Spacer()
-
         if selectedImageItem != nil {
           ToolbarButton {
             guard let selectedImageText else { return }
             Clipboard.shared.copyInMaccy(selectedImageText)
           } label: {
-            Image(systemName: "text.viewfinder")
+            Image(systemName: "text.viewfinder").toolbarIcon()
           }
           .shortcutKeyHelp(key: "CopyExtractedText", tableName: "PreviewItemView")
           .disabled(selectedImageText == nil)
@@ -134,9 +132,9 @@ struct ToolbarView: View {
           }
         } label: {
           if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
-            Image(systemName: "pin.slash.fill")
+            Image(systemName: "pin.slash.fill").toolbarIcon()
           } else {
-            Image(systemName: "pin")
+            Image(systemName: "pin").toolbarIcon()
           }
         }
         .shortcutKeyHelp(
@@ -151,7 +149,7 @@ struct ToolbarView: View {
           appState.isEditingItem = true
           editingItem = editableItem
         } label: {
-          Image(systemName: "pencil.and.list.clipboard")
+          Image(systemName: "pencil.and.list.clipboard").toolbarIcon()
         }
         .shortcutKeyHelp(key: "EditItem", tableName: "PreviewItemView")
         .disabled(!editItemEnabled)
@@ -160,7 +158,7 @@ struct ToolbarView: View {
         ToolbarButton {
           appState.deleteSelection()
         } label: {
-          Image(systemName: "trash")
+          Image(systemName: "trash").toolbarIcon()
         }
         .shortcutKeyHelp(
           name: .delete,
@@ -174,10 +172,12 @@ struct ToolbarView: View {
         ToolbarButton {
           appState.removePasteStack()
         } label: {
-          Image(systemName: "stop")
+          Image(systemName: "stop").toolbarIcon()
         }
         .accessibilityLabel(Text("toolbar_remove_paste_stack_action"))
       }
+
+      Spacer(minLength: 0)
     }
     .sheet(item: $editingItem, onDismiss: {
       finishEditingPinnedItem()
@@ -189,5 +189,15 @@ struct ToolbarView: View {
   private func finishEditingPinnedItem() {
     editingItem = nil
     appState.isEditingItem = false
+  }
+}
+
+private extension Image {
+  // Same size, weight and color as the header's filter/preview icons.
+  func toolbarIcon() -> some View {
+    font(.system(size: Popup.filterButtonIconSize, weight: .regular))
+      .foregroundStyle(Popup.headerIconColor)
+      .frame(width: Popup.headerFilterButtonWidth, height: Popup.headerButtonHeight)
+      .contentShape(Rectangle())
   }
 }

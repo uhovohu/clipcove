@@ -72,6 +72,8 @@ class Popup {
   static let categoryPillHeight: CGFloat = 26
   static let categoryPillHorizontalPadding: CGFloat = 11
   static let categoryFontSize: CGFloat = 13
+  static let categoryScrollWheelStep: CGFloat = 14
+  static let categoryScrollAnimationDuration: TimeInterval = 0.12
 
   static let verticalSeparatorPadding: CGFloat = 6
   static let horizontalSeparatorPadding: CGFloat = 8

@@ -10,6 +10,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     statusItem.button
   }
 
+  private let statusItemAnimator = StatusItemCopyAnimator()
+
   @objc
   private lazy var statusItem: NSStatusItem = {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -95,7 +97,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Bridge PopupPopover via AppDelegate.
     AppState.shared.appDelegate = self
 
-    Clipboard.shared.onNewCopy { History.shared.add($0) }
+    Clipboard.shared.onNewCopy { [weak self] item in
+      History.shared.add(item)
+      if !item.fromMaccy {
+        self?.statusItemAnimator.trigger(
+          on: self?.statusItem.button,
+          baseImage: Defaults[.menuIcon].image
+        )
+      }
+    }
     Clipboard.shared.start()
 
     Task {
@@ -106,7 +116,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     Task {
       for await value in Defaults.updates(.menuIcon, initial: false) {
-        statusItem.button?.image = value.image
+        statusItemAnimator.stop(button: statusItem.button, restoring: value.image)
       }
     }
 

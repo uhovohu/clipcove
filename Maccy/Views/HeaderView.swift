@@ -435,6 +435,26 @@ struct HeaderView: View {
 
         HStack(alignment: .center, spacing: Popup.headerActionButtonSpacing) {
           ToolbarButton {
+            controller.togglePreview()
+          } label: {
+            Image(systemName: controller.placement == .right ? "sidebar.right" : "sidebar.left")
+              .font(.system(size: Popup.previewButtonIconSize, weight: .regular))
+              .foregroundStyle(Popup.headerIconColor)
+              .frame(width: Popup.headerPreviewButtonWidth, height: Popup.headerButtonHeight)
+              .background(
+                RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
+                  .fill(controller.isOpen ? Popup.selectionColor : Color.clear)
+              )
+              .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
+          }
+          .shortcutKeyHelp(
+            name: .togglePreview,
+            key: controller.isOpen ? "ClosePreview" : "OpenPreview",
+            tableName: "PreviewItemView",
+            replacementKey: "previewKey"
+          )
+
+          ToolbarButton {
             appState.popup.toggleFilterPopover()
           } label: {
             Image(
@@ -458,26 +478,6 @@ struct HeaderView: View {
           )
           .help(Text("filter_tooltip"))
           .accessibilityLabel(Text("filter_tooltip"))
-
-          ToolbarButton {
-            controller.togglePreview()
-          } label: {
-            Image(systemName: controller.placement == .right ? "sidebar.right" : "sidebar.left")
-              .font(.system(size: Popup.previewButtonIconSize, weight: .regular))
-              .foregroundStyle(Popup.headerIconColor)
-              .frame(width: Popup.headerPreviewButtonWidth, height: Popup.headerButtonHeight)
-              .background(
-                RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius)
-                  .fill(controller.isOpen ? Popup.selectionColor : Color.clear)
-              )
-              .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
-          }
-          .shortcutKeyHelp(
-            name: .togglePreview,
-            key: controller.isOpen ? "ClosePreview" : "OpenPreview",
-            tableName: "PreviewItemView",
-            replacementKey: "previewKey"
-          )
         }
       }
       .padding(.leading, Popup.headerHorizontalPadding)
@@ -492,50 +492,156 @@ struct HeaderView: View {
   }
 }
 
+private struct CategoryWheelScrollMonitor: NSViewRepresentable {
+  let onScroll: (CGFloat, Bool) -> Void
+
+  func makeNSView(context: Context) -> MonitorView {
+    let view = MonitorView()
+    view.onScroll = onScroll
+    return view
+  }
+
+  func updateNSView(_ nsView: MonitorView, context: Context) {
+    nsView.onScroll = onScroll
+  }
+
+  final class MonitorView: NSView {
+    var onScroll: ((CGFloat, Bool) -> Void)?
+    private var monitor: Any?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      if window != nil {
+        installMonitorIfNeeded()
+      } else {
+        removeMonitor()
+      }
+    }
+
+    isolated deinit {
+      removeMonitor()
+    }
+
+    private func installMonitorIfNeeded() {
+      guard monitor == nil else { return }
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+        guard let self,
+              let window = self.window,
+              event.window === window else {
+          return event
+        }
+        let location = self.convert(event.locationInWindow, from: nil)
+        guard self.bounds.contains(location) else {
+          return event
+        }
+        let delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
+          ? event.scrollingDeltaY
+          : event.scrollingDeltaX
+        if delta != 0 {
+          self.onScroll?(delta, event.hasPreciseScrollingDeltas)
+        }
+        return nil
+      }
+    }
+
+    private func removeMonitor() {
+      guard let monitor else { return }
+      NSEvent.removeMonitor(monitor)
+      self.monitor = nil
+    }
+  }
+}
+
 struct CategoryTabsView: View {
   @Binding var selectedCategory: HistoryCategory
   @Default(.visibleCategories) private var visibleCategories
   @Environment(AppState.self) private var appState
 
+  @State private var scrollOffset: CGFloat = 0
+  @State private var containerWidth: CGFloat = 0
+  @State private var contentWidth: CGFloat = 0
+
   private var displayedCategories: [HistoryCategory] {
     HistoryCategory.allCases.filter { visibleCategories.contains($0) }
+  }
+
+  private var maxScrollOffset: CGFloat {
+    max(0, contentWidth - containerWidth)
+  }
+
+  private func clampScrollOffset() {
+    let clamped = min(max(scrollOffset, 0), maxScrollOffset)
+    if clamped != scrollOffset {
+      scrollOffset = clamped
+    }
+  }
+
+  private func handleScroll(delta: CGFloat, isPrecise: Bool) {
+    guard maxScrollOffset > 0 else { return }
+    let step = isPrecise ? delta : delta * Popup.categoryScrollWheelStep
+    let nextOffset = min(max(scrollOffset - step, 0), maxScrollOffset)
+    guard nextOffset != scrollOffset else { return }
+    if isPrecise {
+      scrollOffset = nextOffset
+    } else {
+      withAnimation(.easeOut(duration: Popup.categoryScrollAnimationDuration)) {
+        scrollOffset = nextOffset
+      }
+    }
   }
 
   var body: some View {
     VStack(spacing: 0) {
       if !displayedCategories.isEmpty {
-        ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: Popup.categoryPillSpacing) {
-            ForEach(displayedCategories) { category in
-              let isSelected = selectedCategory == category
-              Button {
-                selectedCategory = category
-              } label: {
-                Text(category.titleKey)
-                  .font(.system(size: Popup.categoryFontSize, weight: .regular))
-                  .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.85))
-                  .fixedSize()
-                  .padding(.horizontal, Popup.categoryPillHorizontalPadding)
-                  .frame(height: Popup.categoryPillHeight)
-                  .background(
-                    Capsule()
-                      .fill(isSelected ? Color.primary.opacity(0.09) : Color.clear)
-                  )
-                  .overlay(
-                    Capsule()
-                      .strokeBorder(
-                        Color.primary.opacity(isSelected ? 0.22 : 0.14),
-                        lineWidth: 1
-                      )
-                  )
-                  .contentShape(Capsule())
+        Color.clear
+          .frame(height: Popup.categoryBarHeight)
+          .overlay(alignment: .leading) {
+            HStack(spacing: Popup.categoryPillSpacing) {
+              ForEach(displayedCategories) { category in
+                let isSelected = selectedCategory == category
+                Button {
+                  selectedCategory = category
+                } label: {
+                  Text(category.titleKey)
+                    .font(.system(size: Popup.categoryFontSize, weight: .regular))
+                    .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.85))
+                    .fixedSize()
+                    .padding(.horizontal, Popup.categoryPillHorizontalPadding)
+                    .frame(height: Popup.categoryPillHeight)
+                    .background(
+                      Capsule()
+                        .fill(isSelected ? Color.primary.opacity(0.09) : Color.clear)
+                    )
+                    .overlay(
+                      Capsule()
+                        .strokeBorder(
+                          Color.primary.opacity(isSelected ? 0.22 : 0.14),
+                          lineWidth: 1
+                        )
+                    )
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
               }
-              .buttonStyle(.plain)
+            }
+            .padding(.horizontal, Popup.categoryHorizontalPadding)
+            .fixedSize(horizontal: true, vertical: false)
+            .offset(x: -scrollOffset)
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+              contentWidth = width
+              clampScrollOffset()
             }
           }
-          .padding(.horizontal, Popup.categoryHorizontalPadding)
-        }
-        .frame(height: Popup.categoryBarHeight)
+          .clipShape(Rectangle())
+          .background(
+            CategoryWheelScrollMonitor { delta, isPrecise in
+              handleScroll(delta: delta, isPrecise: isPrecise)
+            }
+          )
+          .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+            containerWidth = width
+            clampScrollOffset()
+          }
 
         Divider()
       }

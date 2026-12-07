@@ -49,6 +49,7 @@ nonisolated extension Defaults.Keys {
   )
   static let lastReviewRequestedAt = Key<Date>("lastReviewRequestedAt", default: Date.now, suite: preferencesSuite)
   static let menuIcon = Key<MenuIcon>("menuIcon", default: .archivebox, suite: preferencesSuite)
+  static let menuIconAnimation = Key<Bool>("menuIconAnimation", default: true, suite: preferencesSuite)
   static let migrations = Key<[String: Bool]>("migrations", default: [:], suite: preferencesSuite)
   static let numberOfUsages = Key<Int>("numberOfUsages", default: 0, suite: preferencesSuite)
   static let pasteByDefault = Key<Bool>("pasteByDefault", default: false, suite: preferencesSuite)

@@ -24,3 +24,4 @@
 "ShowHexColorSwatch" = "显示十六进制颜色色块";
 "ShowHexColorSwatchTooltip" = "在十六进制颜色代码旁边显示颜色色块。";
 "VisibleCategories" = "显示的分类：";
+"MenuIconAnimation" = "菜单栏图标动画";
