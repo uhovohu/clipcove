@@ -81,13 +81,15 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     popover.contentSize = size
   }
 
-  func close() {
+  func close(restoringFocus: Bool = true) {
     guard isPresented else { return }
 
     isClosingProgrammatically = true
     popover.close()
     isClosingProgrammatically = false
-    restoreFocus()
+    if restoringFocus {
+      restoreFocus()
+    }
   }
 
   func popoverShouldClose(_ popover: NSPopover) -> Bool {
@@ -146,7 +148,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     }
   }
 
-  private func restoreFocus() {
+  func restoreFocus() {
     let targetApp = previousApplication
     previousApplication = nil
 
@@ -174,9 +176,10 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   }
 
   private func isClickOnStatusBarButton() -> Bool {
-    let isLeftMouseDown = NSApp.currentEvent?.type == .leftMouseDown
-      || (NSEvent.pressedMouseButtons & 1) != 0
-    guard isLeftMouseDown,
+    // Left or right button: both are handled by the status item's own action.
+    let isMouseDown = [.leftMouseDown, .rightMouseDown].contains(NSApp.currentEvent?.type)
+      || (NSEvent.pressedMouseButtons & 0b11) != 0
+    guard isMouseDown,
           let button = statusBarButton,
           let buttonWindow = button.window else {
       return false

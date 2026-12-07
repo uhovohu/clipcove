@@ -216,7 +216,16 @@ class Popup {
     return historyListHeight + headerHeight + categoryHeight + extraTopHeight + extraBottomHeight + footerHeight
   }
 
+  // List height to apply once the filter popover closes; resizing the main
+  // popover while the child is shown makes the child jump.
+  var pendingListHeight: CGFloat?
+
   func resize(height: CGFloat) {
+    if AppState.shared.isFilterPopoverOpen {
+      pendingListHeight = height
+      return
+    }
+    pendingListHeight = nil
     self.height = suitableHeight(for: height)
     AppState.shared.appDelegate?.popover.updateSize(
       NSSize(width: currentWidth, height: preferredHeight(for: self.height))

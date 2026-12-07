@@ -225,10 +225,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       .intersection(.deviceIndependentFlagsMask)
 
     if eventType == .rightMouseUp || modifierFlags.contains(.control) {
-      if popover.isPresented {
-        popover.close()
-      }
+      // Keep Nook active while the menu tracks, otherwise it flashes and closes.
+      let wasPresented = popover.isPresented
+      popover.close(restoringFocus: false)
       showStatusMenu()
+      if wasPresented {
+        // Give a menu action (settings, about) a moment to open its window.
+        DispatchQueue.main.async {
+          if !NSApp.windows.contains(where: { $0.isVisible && $0.level == .normal }) {
+            self.popover.restoreFocus()
+          }
+        }
+      }
       return
     }
 

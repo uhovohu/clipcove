@@ -81,6 +81,9 @@ final class FilterPopoverController: NSObject, NSPopoverDelegate {
 
   func popoverWillClose(_ notification: Notification) {
     AppState.shared.isFilterPopoverOpen = false
+    if let height = AppState.shared.popup.pendingListHeight {
+      AppState.shared.popup.resize(height: height)
+    }
     AppState.shared.suppressMainPopoverCloseForFilter = true
     DispatchQueue.main.async {
       AppState.shared.suppressMainPopoverCloseForFilter = false
