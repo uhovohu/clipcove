@@ -12,6 +12,8 @@ struct PreviewItemView: View {
     content()
       .aspectRatio(contentMode: .fit)
       .clipShape(.rect(cornerRadius: 5))
+      // Let tall images shrink to the space above the divider instead of overflowing it.
+      .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
   }
 
   var body: some View {
@@ -68,8 +70,9 @@ struct PreviewItemView: View {
 
       Spacer(minLength: 0)
 
+      // Same margin above and below the divider as around the pane.
       Divider()
-        .padding(.bottom)
+        .padding(.vertical)
 
       if let application = item.application {
         HStack(spacing: 3) {
