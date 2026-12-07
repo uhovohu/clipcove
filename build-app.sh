@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_NAME="Nook"
 CERT_NAME="Nook Local Signing"
 INSTALL_PATH="/Applications/${APP_NAME}.app"
-ENTITLEMENTS="${SCRIPT_DIR}/Maccy/Maccy.entitlements"
+ENTITLEMENTS="${SCRIPT_DIR}/Nook/Nook.entitlements"
 
 INSTALL=false
 case "${1:-}" in
@@ -33,8 +33,8 @@ trap cleanup_on_error ERR
 
 echo "正在编译 ${APP_NAME} (Release)…"
 xcodebuild -quiet \
-  -project "${SCRIPT_DIR}/Maccy.xcodeproj" \
-  -scheme Maccy \
+  -project "${SCRIPT_DIR}/Nook.xcodeproj" \
+  -scheme Nook \
   -configuration Release \
   -derivedDataPath "${DERIVED_DATA}" \
   CODE_SIGN_IDENTITY="${CERT_NAME}" \
