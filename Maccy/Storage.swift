@@ -1,5 +1,6 @@
-import AppKit.NSPasteboard
+import AppKit
 import Foundation
+import ImageIO
 import SQLite3
 import SwiftData
 import UniformTypeIdentifiers
@@ -18,6 +19,9 @@ nonisolated struct HistoryItemKindFlags: OptionSet, Sendable, Equatable {
   static let hasApplicationFile = HistoryItemKindFlags(rawValue: 1 << 8)
   static let universalClipboard = HistoryItemKindFlags(rawValue: 1 << 9)
   static let hasCustomTitle     = HistoryItemKindFlags(rawValue: 1 << 10)
+  static let hasPlainText       = HistoryItemKindFlags(rawValue: 1 << 11)
+  static let hasRichText        = HistoryItemKindFlags(rawValue: 1 << 12)
+  static let isPinned           = HistoryItemKindFlags(rawValue: 1 << 13)
 
   private static let videoTypes: [UTType] = [.movie, .video]
   private static let audioTypes: [UTType] = [.audio]
@@ -82,12 +86,10 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
   let id: UUID
   var title: String
   var lowercasedTitle: String
+  var application: String?
   var firstCopiedAt: Date
   var lastCopiedAt: Date
-  var numberOfCopies: Int
-  var application: String?
-  var isPinned: Bool
-  var pin: String?
+  var numberOfCopies: Int32
   var flags: HistoryItemKindFlags
 
   init(
@@ -98,23 +100,37 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
     numberOfCopies: Int,
     application: String?,
     isPinned: Bool,
-    pin: String?,
     flags: HistoryItemKindFlags
   ) {
     self.id = id
     self.title = title
-    self.lowercasedTitle = title.lowercased()
+    self.lowercasedTitle = Self.sharedLowercased(title)
+    self.application = application
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
-    self.numberOfCopies = numberOfCopies
-    self.application = application
-    self.isPinned = isPinned
-    self.pin = pin
-    self.flags = flags
+    self.numberOfCopies = Int32(clamping: numberOfCopies)
+    var resolvedFlags = flags
+    if isPinned {
+      resolvedFlags.insert(.isPinned)
+    } else {
+      resolvedFlags.remove(.isPinned)
+    }
+    self.flags = resolvedFlags
+  }
+
+  var isPinned: Bool {
+    get { flags.contains(.isPinned) }
+    set {
+      if newValue {
+        flags.insert(.isPinned)
+      } else {
+        flags.remove(.isPinned)
+      }
+    }
   }
 
   var isPinnedItem: Bool {
-    isPinned || pin != nil
+    flags.contains(.isPinned)
   }
 
   var sourceAppID: String? {
@@ -123,14 +139,36 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
 
   mutating func updateTitle(_ newTitle: String) {
     title = newTitle
-    lowercasedTitle = newTitle.lowercased()
+    lowercasedTitle = Self.sharedLowercased(newTitle)
+  }
+
+  /// Shares the original String storage when no case folding is needed (e.g. CJK, numbers,
+  /// already-lowercase ASCII, or empty image titles), avoiding duplicate heap buffers.
+  static func sharedLowercased(_ string: String) -> String {
+    guard !string.isEmpty else { return string }
+    let mayHaveUppercase = string.utf8.contains(where: { byte in
+      (byte >= 0x41 && byte <= 0x5A) || byte >= 0x80
+    })
+    if !mayHaveUppercase {
+      return string
+    }
+    let hasUppercaseScalar = string.unicodeScalars.contains(where: { scalar in
+      scalar.properties.isUppercase || scalar.properties.generalCategory == .titlecaseLetter
+    })
+    if !hasUppercaseScalar {
+      return string
+    }
+    let lowered = string.lowercased()
+    return lowered == string ? string : lowered
   }
 
   @MainActor
   static func make(from item: HistoryItem) -> HistoryIndexEntry {
     let id = item.ensureStableID()
     let hasImage = item.hasImageContent
-    let hasText = item.hasTextContent
+    let hasPlainText = item.text != nil
+    let hasRichText = item.rtfData != nil || item.htmlData != nil
+    let hasText = hasPlainText || hasRichText
     let urls = item.fileURLs
     var flags = HistoryItemKindFlags.fileFlags(for: urls)
     if hasImage {
@@ -138,6 +176,12 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
     }
     if hasText {
       flags.insert(.hasText)
+    }
+    if hasPlainText {
+      flags.insert(.hasPlainText)
+    }
+    if hasRichText {
+      flags.insert(.hasRichText)
     }
     if !hasImage && urls.isEmpty && item.isLink {
       flags.insert(.isLink)
@@ -148,8 +192,10 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
     if item.customTitle != nil {
       flags.insert(.hasCustomTitle)
     }
+    if item.isPinnedItem {
+      flags.insert(.isPinned)
+    }
 
-    let normalizedPin: String? = if let pin = item.pin, !pin.isEmpty { pin } else { nil }
     return HistoryIndexEntry(
       id: id,
       title: item.displayTitle(),
@@ -158,7 +204,6 @@ nonisolated struct HistoryIndexEntry: Sendable, Equatable, Identifiable {
       numberOfCopies: item.numberOfCopies,
       application: item.application,
       isPinned: item.isPinnedItem,
-      pin: normalizedPin,
       flags: flags
     )
   }
@@ -173,6 +218,8 @@ nonisolated enum HistoryIndexLoader {
   private struct ContentSummary {
     var hasImageType = false
     var hasTextType = false
+    var hasPlainTextType = false
+    var hasRichTextType = false
     var hasUniversalClipboard = false
     var hasUniversalClipboardTextPayload = false
     var fileURLs: [URL] = []
@@ -183,6 +230,8 @@ nonisolated enum HistoryIndexLoader {
   private static let universalClipboardRawValue = NSPasteboard.PasteboardType.universalClipboard.rawValue
   private static let fileURLRawValue = NSPasteboard.PasteboardType.fileURL.rawValue
   private static let stringRawValue = NSPasteboard.PasteboardType.string.rawValue
+  private static let rtfRawValue = NSPasteboard.PasteboardType.rtf.rawValue
+  private static let htmlRawValue = NSPasteboard.PasteboardType.html.rawValue
   private static let universalClipboardTextPayloadRawValues: Set<String> = Set([
     NSPasteboard.PasteboardType.html,
     .tiff,
@@ -208,6 +257,8 @@ nonisolated enum HistoryIndexLoader {
     }
     defer { sqlite3_close(db) }
     sqlite3_busy_timeout(db, 2000)
+    sqlite3_exec(db, "PRAGMA cache_size = -256;", nil, nil, nil)
+    sqlite3_exec(db, "PRAGMA mmap_size = 0;", nil, nil, nil)
 
     // 1. Check whether any rows still need one-time normalization (missing stableID or legacy pin flags).
     let needsNormSQL = """
@@ -258,6 +309,11 @@ nonisolated enum HistoryIndexLoader {
       if textTypeRawValues.contains(type) {
         summary.hasTextType = true
       }
+      if type == stringRawValue {
+        summary.hasPlainTextType = true
+      } else if type == rtfRawValue || type == htmlRawValue {
+        summary.hasRichTextType = true
+      }
       if type == universalClipboardRawValue {
         summary.hasUniversalClipboard = true
       }
@@ -307,10 +363,13 @@ nonisolated enum HistoryIndexLoader {
       sqlite3_finalize(customStmt)
     }
 
-    // 4. Read scalar columns of all ZHISTORYITEM rows.
+    // 4. Read scalar columns of all ZHISTORYITEM rows (cap huge legacy/OCR ZTITLE at 2048 chars
+    //    because sanitizedForDisplayTitle truncates to 1000 characters anyway).
     let itemsSQL = """
       SELECT Z_PK, ZSTABLEID, ZAPPLICATION, ZFIRSTCOPIEDAT, ZLASTCOPIEDAT,
-             ZNUMBEROFCOPIES, ZISPINNED, ZPIN, ZTITLE, ZCUSTOMTITLE
+             ZNUMBEROFCOPIES, ZISPINNED, ZPIN,
+             CASE WHEN length(ZTITLE) > 2048 THEN substr(ZTITLE, 1, 2048) ELSE ZTITLE END,
+             CASE WHEN length(ZCUSTOMTITLE) > 2048 THEN substr(ZCUSTOMTITLE, 1, 2048) ELSE ZCUSTOMTITLE END
       FROM ZHISTORYITEM
       """
     var itemStmt: OpaquePointer?
@@ -321,6 +380,8 @@ nonisolated enum HistoryIndexLoader {
 
     var entries: [HistoryIndexEntry] = []
     entries.reserveCapacity(summaries.count)
+    var internedApplications: [String: String] = [:]
+    internedApplications.reserveCapacity(32)
 
     while sqlite3_step(itemStmt) == SQLITE_ROW {
       let itemPK = sqlite3_column_int64(itemStmt, 0)
@@ -328,7 +389,18 @@ nonisolated enum HistoryIndexLoader {
         return LoadResult(entries: [], needsNormalization: true)
       }
 
-      let application = readString(statement: itemStmt, column: 2)
+      let rawApplication = readString(statement: itemStmt, column: 2)
+      let application: String?
+      if let rawApplication {
+        if let existing = internedApplications[rawApplication] {
+          application = existing
+        } else {
+          internedApplications[rawApplication] = rawApplication
+          application = rawApplication
+        }
+      } else {
+        application = nil
+      }
       let firstCopiedAt = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(itemStmt, 3))
       let lastCopiedAt = Date(timeIntervalSinceReferenceDate: sqlite3_column_double(itemStmt, 4))
       let numberOfCopies = Int(sqlite3_column_int64(itemStmt, 5))
@@ -355,11 +427,20 @@ nonisolated enum HistoryIndexLoader {
       if hasText {
         flags.insert(.hasText)
       }
+      if summary.hasPlainTextType {
+        flags.insert(.hasPlainText)
+      }
+      if summary.hasRichTextType {
+        flags.insert(.hasRichText)
+      }
       if summary.hasUniversalClipboard {
         flags.insert(.universalClipboard)
       }
       if customTitle != nil {
         flags.insert(.hasCustomTitle)
+      }
+      if isPinned {
+        flags.insert(.isPinned)
       }
 
       let displayTitle = (customTitle ?? rawTitle).sanitizedForDisplayTitle()
@@ -387,7 +468,6 @@ nonisolated enum HistoryIndexLoader {
           numberOfCopies: numberOfCopies,
           application: application,
           isPinned: isPinned,
-          pin: normalizedPin,
           flags: flags
         )
       )
@@ -400,17 +480,139 @@ nonisolated enum HistoryIndexLoader {
     .map { "'\($0.rawValue)'" }
     .joined(separator: ", ")
 
-  /// Reads raw image BLOB bytes for a single item directly from SQLite in read-only mode
-  /// without faulting `HistoryItemContent` objects into SwiftData's `ModelContext`.
-  static func loadImageData(sqliteURL: URL, itemID: UUID) -> Data? {
+  private static func openReadOnlyDatabase(sqliteURL: URL, busyTimeoutMs: Int32 = 1000) -> OpaquePointer? {
     var db: OpaquePointer?
     guard sqlite3_open_v2(sqliteURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
           let db else {
       if let db { sqlite3_close(db) }
       return nil
     }
+    sqlite3_busy_timeout(db, busyTimeoutMs)
+    sqlite3_exec(db, "PRAGMA cache_size = -64;", nil, nil, nil)
+    sqlite3_exec(db, "PRAGMA mmap_size = 0;", nil, nil, nil)
+    return db
+  }
+
+  /// Single-queue pooled read-only SQLite reader used by background image decoding to avoid
+  /// repeatedly opening/closing SQLite handles and allocating/freeing 2 MB page caches.
+  final class PooledImageReader: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private var db: OpaquePointer?
+    private var stmt: OpaquePointer?
+    private var openedPath: String?
+    private var idleCloseWorkItem: DispatchWorkItem?
+
+    init(queue: DispatchQueue) {
+      self.queue = queue
+    }
+
+    deinit {
+      closeNow()
+    }
+
+    /// Must be called on `queue`.
+    func loadImageData(sqliteURL: URL, itemID: UUID) -> Data? {
+      idleCloseWorkItem?.cancel()
+      idleCloseWorkItem = nil
+
+      guard ensurePrepared(sqliteURL: sqliteURL), let stmt, let db else {
+        return nil
+      }
+
+      defer {
+        sqlite3_reset(stmt)
+        sqlite3_clear_bindings(stmt)
+        sqlite3_db_release_memory(db)
+        scheduleIdleClose()
+      }
+
+      withUnsafeBytes(of: itemID.uuid) { rawBuffer in
+        _ = sqlite3_bind_blob(
+          stmt,
+          1,
+          rawBuffer.baseAddress,
+          16,
+          unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        )
+      }
+
+      guard sqlite3_step(stmt) == SQLITE_ROW,
+            let blob = sqlite3_column_blob(stmt, 0) else {
+        return nil
+      }
+      let byteCount = Int(sqlite3_column_bytes(stmt, 0))
+      guard byteCount > 0 else { return nil }
+      return Data(bytes: blob, count: byteCount)
+    }
+
+    func closeAsync() {
+      queue.async { [weak self] in
+        self?.closeNow()
+      }
+    }
+
+    private func ensurePrepared(sqliteURL: URL) -> Bool {
+      let path = sqliteURL.path
+      if db != nil && stmt != nil && openedPath == path {
+        return true
+      }
+      closeNow()
+
+      guard let handle = HistoryIndexLoader.openReadOnlyDatabase(sqliteURL: sqliteURL) else {
+        return false
+      }
+      let sql = """
+        SELECT c.ZVALUE
+        FROM ZHISTORYITEMCONTENT c
+        JOIN ZHISTORYITEM i ON i.Z_PK = c.ZITEM
+        WHERE i.ZSTABLEID = ?
+          AND c.ZTYPE IN (\(HistoryIndexLoader.imageTypeSQLList))
+          AND c.ZVALUE IS NOT NULL
+        LIMIT 1
+        """
+      var prepared: OpaquePointer?
+      guard sqlite3_prepare_v2(handle, sql, -1, &prepared, nil) == SQLITE_OK,
+            let prepared else {
+        sqlite3_close(handle)
+        return false
+      }
+      self.db = handle
+      self.stmt = prepared
+      self.openedPath = path
+      return true
+    }
+
+    private func scheduleIdleClose() {
+      idleCloseWorkItem?.cancel()
+      let workItem = DispatchWorkItem { [weak self] in
+        self?.closeNow()
+      }
+      idleCloseWorkItem = workItem
+      queue.asyncAfter(deadline: .now() + 1.0, execute: workItem)
+    }
+
+    private func closeNow() {
+      idleCloseWorkItem?.cancel()
+      idleCloseWorkItem = nil
+      if let stmt {
+        sqlite3_finalize(stmt)
+        self.stmt = nil
+      }
+      if let db {
+        sqlite3_close(db)
+        self.db = nil
+      }
+      openedPath = nil
+    }
+  }
+
+  /// Reads raw image BLOB bytes for a single item directly from SQLite in read-only mode
+  /// without faulting `HistoryItemContent` objects into SwiftData's `ModelContext`.
+  static func loadImageData(sqliteURL: URL, itemID: UUID) -> Data? {
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
+      return nil
+    }
     defer { sqlite3_close(db) }
-    sqlite3_busy_timeout(db, 1000)
 
     let sql = """
       SELECT c.ZVALUE
@@ -446,16 +648,211 @@ nonisolated enum HistoryIndexLoader {
     return Data(bytes: blob, count: byteCount)
   }
 
-  /// Reads image BLOB byte length via SQLite's record header without loading any BLOB bytes.
-  static func loadImageByteCount(sqliteURL: URL, itemID: UUID) -> Int64? {
-    var db: OpaquePointer?
-    guard sqlite3_open_v2(sqliteURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-          let db else {
-      if let db { sqlite3_close(db) }
+  /// Reads image pixel dimensions without decoding the full bitmap; for PNG screenshots this
+  /// reads only the first 24 bytes (IHDR header) from SQLite.
+  static func loadImagePixelSize(sqliteURL: URL, itemID: UUID) -> NSSize? {
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
       return nil
     }
     defer { sqlite3_close(db) }
-    sqlite3_busy_timeout(db, 1000)
+
+    let headerSQL = """
+      SELECT substr(c.ZVALUE, 1, 24)
+      FROM ZHISTORYITEMCONTENT c
+      JOIN ZHISTORYITEM i ON i.Z_PK = c.ZITEM
+      WHERE i.ZSTABLEID = ?
+        AND c.ZTYPE IN (\(imageTypeSQLList))
+        AND c.ZVALUE IS NOT NULL
+      LIMIT 1
+      """
+    var headerStmt: OpaquePointer?
+    if sqlite3_prepare_v2(db, headerSQL, -1, &headerStmt, nil) == SQLITE_OK {
+      defer { sqlite3_finalize(headerStmt) }
+      withUnsafeBytes(of: itemID.uuid) { rawBuffer in
+        _ = sqlite3_bind_blob(
+          headerStmt,
+          1,
+          rawBuffer.baseAddress,
+          16,
+          unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        )
+      }
+      if sqlite3_step(headerStmt) == SQLITE_ROW,
+         let blob = sqlite3_column_blob(headerStmt, 0),
+         sqlite3_column_bytes(headerStmt, 0) >= 24 {
+        let bytes = blob.assumingMemoryBound(to: UInt8.self)
+        // PNG signature + IHDR chunk header
+        if bytes[0] == 0x89, bytes[1] == 0x50, bytes[2] == 0x4E, bytes[3] == 0x47,
+           bytes[4] == 0x0D, bytes[5] == 0x0A, bytes[6] == 0x1A, bytes[7] == 0x0A,
+           bytes[12] == 0x49, bytes[13] == 0x48, bytes[14] == 0x44, bytes[15] == 0x52 {
+          let w = (UInt32(bytes[16]) << 24) | (UInt32(bytes[17]) << 16)
+            | (UInt32(bytes[18]) << 8) | UInt32(bytes[19])
+          let h = (UInt32(bytes[20]) << 24) | (UInt32(bytes[21]) << 16)
+            | (UInt32(bytes[22]) << 8) | UInt32(bytes[23])
+          if w > 0, h > 0 {
+            return NSSize(width: CGFloat(w), height: CGFloat(h))
+          }
+        }
+      }
+    }
+
+    // Fallback for JPEG/TIFF/HEIC/etc.: inspect CGImageSource properties without decoding pixels.
+    return autoreleasepool {
+      guard let data = loadImageData(sqliteURL: sqliteURL, itemID: itemID),
+            let source = CGImageSourceCreateWithData(
+              data as CFData,
+              [kCGImageSourceShouldCache: false] as CFDictionary
+            ),
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = props[kCGImagePropertyPixelWidth] as? CGFloat,
+            let height = props[kCGImagePropertyPixelHeight] as? CGFloat,
+            width > 0, height > 0 else {
+        return nil
+      }
+      if let orientation = props[kCGImagePropertyOrientation] as? UInt32,
+         orientation >= 5 && orientation <= 8 {
+        return NSSize(width: height, height: width)
+      }
+      return NSSize(width: width, height: height)
+    }
+  }
+
+  /// Reads raw `ZTITLE` directly from SQLite (used for untruncated image OCR text without
+  /// faulting the SwiftData `HistoryItem`).
+  static func loadRawTitle(sqliteURL: URL, itemID: UUID) -> String? {
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
+      return nil
+    }
+    defer { sqlite3_close(db) }
+
+    let sql = "SELECT ZTITLE FROM ZHISTORYITEM WHERE ZSTABLEID = ? LIMIT 1"
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+      return nil
+    }
+    defer { sqlite3_finalize(stmt) }
+
+    withUnsafeBytes(of: itemID.uuid) { rawBuffer in
+      _ = sqlite3_bind_blob(
+        stmt,
+        1,
+        rawBuffer.baseAddress,
+        16,
+        unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      )
+    }
+
+    guard sqlite3_step(stmt) == SQLITE_ROW else {
+      return nil
+    }
+    return readString(statement: stmt, column: 0)
+  }
+
+  /// Reads previewable text content directly from SQLite without faulting `HistoryItem` or
+  /// `HistoryItemContent` objects into SwiftData's `ModelContext`.
+  @MainActor
+  static func loadPreviewableText(
+    sqliteURL: URL,
+    itemID: UUID,
+    fallbackTitle: String
+  ) -> String? {
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
+      return nil
+    }
+    defer { sqlite3_close(db) }
+
+    let sql = """
+      SELECT c.ZTYPE, c.ZVALUE
+      FROM ZHISTORYITEMCONTENT c
+      JOIN ZHISTORYITEM i ON i.Z_PK = c.ZITEM
+      WHERE i.ZSTABLEID = ?
+        AND c.ZVALUE IS NOT NULL
+        AND c.ZTYPE IN ('\(fileURLRawValue)', '\(stringRawValue)', '\(rtfRawValue)', '\(htmlRawValue)', '\(universalClipboardRawValue)', 'public.tiff', 'public.png', 'public.jpeg', 'public.heic')
+      """
+    var stmt: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+      return nil
+    }
+    defer { sqlite3_finalize(stmt) }
+
+    withUnsafeBytes(of: itemID.uuid) { rawBuffer in
+      _ = sqlite3_bind_blob(
+        stmt,
+        1,
+        rawBuffer.baseAddress,
+        16,
+        unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      )
+    }
+
+    var fileURLs: [URL] = []
+    var stringData: Data?
+    var rtfData: Data?
+    var htmlData: Data?
+    var hasUniversalClipboard = false
+    var hasUniversalClipboardPayload = false
+    var foundAnyRow = false
+
+    while sqlite3_step(stmt) == SQLITE_ROW {
+      foundAnyRow = true
+      guard let typePtr = sqlite3_column_text(stmt, 0) else { continue }
+      let type = String(cString: typePtr)
+      if type == universalClipboardRawValue {
+        hasUniversalClipboard = true
+        continue
+      }
+      if universalClipboardTextPayloadRawValues.contains(type) {
+        hasUniversalClipboardPayload = true
+      }
+
+      guard let blob = sqlite3_column_blob(stmt, 1) else { continue }
+      let byteCount = Int(sqlite3_column_bytes(stmt, 1))
+      guard byteCount > 0 else { continue }
+
+      if type == fileURLRawValue {
+        let data = Data(bytes: blob, count: byteCount)
+        if let url = URL(dataRepresentation: data, relativeTo: nil, isAbsolute: true) {
+          fileURLs.append(url)
+        }
+      } else if type == stringRawValue, stringData == nil {
+        stringData = Data(bytes: blob, count: byteCount)
+      } else if type == rtfRawValue, rtfData == nil {
+        rtfData = Data(bytes: blob, count: byteCount)
+      } else if type == htmlRawValue, htmlData == nil {
+        htmlData = Data(bytes: blob, count: byteCount)
+      }
+    }
+
+    guard foundAnyRow else { return nil }
+
+    let effectiveFileURLs = (hasUniversalClipboard && hasUniversalClipboardPayload) ? [] : fileURLs
+    if !effectiveFileURLs.isEmpty {
+      return effectiveFileURLs
+        .compactMap { $0.absoluteString.removingPercentEncoding }
+        .joined(separator: "\n")
+    }
+    if let stringData, let text = String(data: stringData, encoding: .utf8), !text.isEmpty {
+      return text
+    }
+    if let rtfData,
+       let attr = autoreleasepool(invoking: { NSAttributedString(rtf: rtfData, documentAttributes: nil) }),
+       !attr.string.isEmpty {
+      return attr.string
+    }
+    if let htmlData,
+       let attr = autoreleasepool(invoking: { NSAttributedString(html: htmlData, documentAttributes: nil) }),
+       !attr.string.isEmpty {
+      return attr.string
+    }
+    return fallbackTitle
+  }
+
+  /// Reads image BLOB byte length via SQLite's record header without loading any BLOB bytes.
+  static func loadImageByteCount(sqliteURL: URL, itemID: UUID) -> Int64? {
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
+      return nil
+    }
+    defer { sqlite3_close(db) }
 
     let sql = """
       SELECT length(c.ZVALUE)
@@ -496,14 +893,10 @@ nonisolated enum HistoryIndexLoader {
     imageType: String,
     byteCount: Int
   ) -> [UUID]? {
-    var db: OpaquePointer?
-    guard sqlite3_open_v2(sqliteURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
-          let db else {
-      if let db { sqlite3_close(db) }
+    guard let db = openReadOnlyDatabase(sqliteURL: sqliteURL) else {
       return nil
     }
     defer { sqlite3_close(db) }
-    sqlite3_busy_timeout(db, 1000)
 
     let sql = """
       SELECT DISTINCT i.ZSTABLEID

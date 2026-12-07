@@ -16,7 +16,11 @@ class NavigationManager {
   private(set) var leadHistoryItem: HistoryItemDecorator? {
     willSet {
       guard leadHistoryItem !== newValue else { return }
-      leadHistoryItem?.isSelected = false
+      if let previous = leadHistoryItem {
+        previous.isSelected = false
+        let isEditing = AppState.shared.editingItem?.id == previous.id
+        previous.releasePreviewResources(preservePreviewText: isEditing)
+      }
       newValue?.isSelected = true
     }
     didSet {

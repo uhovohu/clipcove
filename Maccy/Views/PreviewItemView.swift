@@ -110,9 +110,9 @@ struct PreviewItemView: View {
       HStack(spacing: 3) {
         Text("FirstCopyTime", tableName: "PreviewItemView")
           .fixedSize(horizontal: true, vertical: false)
-        Text(item.item.firstCopiedAt, style: .date)
+        Text(item.firstCopiedAt, style: .date)
           .fixedSize(horizontal: true, vertical: false)
-        Text(item.item.firstCopiedAt, style: .time)
+        Text(item.firstCopiedAt, style: .time)
           .fixedSize(horizontal: true, vertical: false)
       }
       .lineLimit(1)
@@ -120,9 +120,9 @@ struct PreviewItemView: View {
       HStack(spacing: 3) {
         Text("LastCopyTime", tableName: "PreviewItemView")
           .fixedSize(horizontal: true, vertical: false)
-        Text(item.item.lastCopiedAt, style: .date)
+        Text(item.lastCopiedAt, style: .date)
           .fixedSize(horizontal: true, vertical: false)
-        Text(item.item.lastCopiedAt, style: .time)
+        Text(item.lastCopiedAt, style: .time)
           .fixedSize(horizontal: true, vertical: false)
       }
       .lineLimit(1)
@@ -130,7 +130,7 @@ struct PreviewItemView: View {
       HStack(spacing: 3) {
         Text("NumberOfCopies", tableName: "PreviewItemView")
           .fixedSize(horizontal: true, vertical: false)
-        Text(String(item.item.numberOfCopies))
+        Text(String(item.numberOfCopies))
       }
       .lineLimit(1)
     }

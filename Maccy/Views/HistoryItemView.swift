@@ -56,6 +56,9 @@ struct HistoryItemView: View {
       item.ensureThumbnailImage()
       appState.history.handleRowAppear(id: item.id)
     }
+    .onDisappear {
+      item.cancelPendingThumbnailLoad()
+    }
     .accessibilityAction(named: Text(item.isPinned ? "history_item_unpin_action" : "history_item_pin_action")) {
       appState.history.togglePin(item)
     }

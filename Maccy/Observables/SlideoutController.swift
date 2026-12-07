@@ -67,6 +67,10 @@ class SlideoutController {
     cancelAutoOpen()
     popoverController.close()
     isOpen = false
+    if let lead = AppState.shared.navigator.leadHistoryItem {
+      let isEditing = AppState.shared.editingItem?.id == lead.id
+      lead.releasePreviewResources(preservePreviewText: isEditing)
+    }
   }
 
   func updateSizeIfNeeded(mainHeight: CGFloat) {

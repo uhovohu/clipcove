@@ -22,7 +22,7 @@ struct ItemEditorView: View {
   }
 
   private var isImageItem: Bool {
-    currentItem?.item.hasImageContent ?? initialIsImage
+    currentItem?.hasImage ?? initialIsImage
   }
 
   private var hasWarning: Bool {
@@ -38,9 +38,10 @@ struct ItemEditorView: View {
 
   init(for item: HistoryItemDecorator) {
     self.itemID = item.id
-    let titleSource = item.item.editableTitleSource
-    let hasImage = item.item.hasImageContent
-    let initialPin = item.item.pin.flatMap { $0.isEmpty ? nil : $0 }
+    let storedItem = item.storedItem ?? History.shared.attachStoredItem(to: item)
+    let titleSource = storedItem?.editableTitleSource ?? item.title
+    let hasImage = storedItem?.hasImageContent ?? item.hasImage
+    let initialPin = (storedItem?.pin ?? item.pinKey).flatMap { $0.isEmpty ? nil : $0 }
 
     self.initialTitle = titleSource
     self.initialIsImage = hasImage
@@ -197,7 +198,7 @@ struct ItemEditorView: View {
   }
 
   private var currentPin: String? {
-    currentItem?.item.pin.flatMap { $0.isEmpty ? nil : $0 }
+    (currentItem?.storedItem?.pin ?? currentItem?.pinKey).flatMap { $0.isEmpty ? nil : $0 }
   }
 
   private var uniquePins: [String] {

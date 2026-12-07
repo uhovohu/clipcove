@@ -123,7 +123,10 @@ struct ToolbarView: View {
         }
 
         ToolbarButton {
-          appState.editingItem = editableItem
+          if let item = editableItem {
+            _ = appState.history.attachStoredItem(to: item)
+            appState.editingItem = item
+          }
         } label: {
           HeaderIcon(name: "square.and.pencil")
         }

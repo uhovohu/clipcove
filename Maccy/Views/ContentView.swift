@@ -18,7 +18,7 @@ struct ContentView: View {
             searchQuery: $appState.history.searchQuery
           )
         }
-        .animation(.default.speed(3), value: appState.history.listAnimationIDs)
+        .animation(.default.speed(3), value: appState.history.listAnimationRevision)
         .onMouseMove {
           appState.navigator.isKeyboardNavigating = false
         }

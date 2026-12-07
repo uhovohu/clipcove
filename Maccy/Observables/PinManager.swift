@@ -92,7 +92,7 @@ final class PinManager {
   private(set) var pinnedItems: [HistoryItemDecorator] = []
 
   var availablePins: [String] {
-    let assignedPins = Set(pinnedItems.compactMap(\.item.pin).filter { !$0.isEmpty })
+    let assignedPins = Set(pinnedItems.compactMap { $0.storedItem?.pin ?? $0.pinKey }.filter { !$0.isEmpty })
     return HistoryItem.sortedPins(HistoryItem.supportedPins.subtracting(assignedPins))
   }
 
@@ -131,7 +131,7 @@ final class PinManager {
       return item.isPinned
     }
     guard !pin.isEmpty, HistoryItem.supportedPins.contains(pin) else { return false }
-    guard !pinnedItems.contains(where: { $0 != item && $0.item.pin == pin }) else { return false }
+    guard !pinnedItems.contains(where: { $0 != item && ($0.storedItem?.pin ?? $0.pinKey) == pin }) else { return false }
     return true
   }
 
@@ -139,6 +139,7 @@ final class PinManager {
     if item.isPinned && !pinnedItems.contains(item) {
       pinnedItems.append(item)
     }
+    item.syncPinState(isPinned: item.isPinned, pinKey: newPin)
 
     var order = Defaults[.pinOrder]
     order.replace(oldPin, with: newPin, itemID: item.id)
@@ -147,23 +148,25 @@ final class PinManager {
   }
 
   func updatePin(of item: HistoryItemDecorator, to pin: String?) {
-    guard canUpdatePin(of: item, to: pin) else { return }
-    guard item.item.pin != pin || !item.item.isPinned else { return }
+    guard canUpdatePin(of: item, to: pin),
+          let storedItem = item.storedItem else { return }
+    guard storedItem.pin != pin || !storedItem.isPinned else { return }
 
-    let oldPin = item.item.pin
-    item.item.isPinned = true
-    item.item.pin = pin
+    let oldPin = storedItem.pin
+    storedItem.isPinned = true
+    storedItem.pin = pin
+    item.syncPinState(isPinned: true, pinKey: pin)
     applySavedPinChange(of: item, from: oldPin, to: pin)
   }
 
   func remove(_ item: HistoryItemDecorator, pin: String? = nil) {
-    let resolvedPin = pin ?? item.item.pin
+    let resolvedPin = pin ?? item.storedItem?.pin ?? item.pinKey
     let wasPresent = pinnedItems.contains(item)
     pinnedItems.removeAll { $0 == item }
 
     guard wasPresent || resolvedPin != nil else { return }
     let pinToRemove: String? = if let resolvedPin, !resolvedPin.isEmpty,
-                                  !pinnedItems.contains(where: { $0.item.pin == resolvedPin }) {
+                                  !pinnedItems.contains(where: { ($0.storedItem?.pin ?? $0.pinKey) == resolvedPin }) {
       resolvedPin
     } else {
       nil
@@ -186,17 +189,18 @@ final class PinManager {
   func move(from source: IndexSet, to destination: Int) {
     pinnedItems.moveElements(from: source, to: destination)
     Defaults[.pinOrder] = PinOrder(
-      pins: pinnedItems.compactMap(\.item.pin),
+      pins: pinnedItems.compactMap { $0.storedItem?.pin ?? $0.pinKey },
       itemIDs: pinnedItems.map(\.id)
     )
   }
 
   private func pin(_ item: HistoryItemDecorator) {
-    guard item.isUnpinned else { return }
+    guard item.isUnpinned, let storedItem = item.storedItem else { return }
 
     let pin = availablePins.randomElement()
-    item.item.isPinned = true
-    item.item.pin = pin
+    storedItem.isPinned = true
+    storedItem.pin = pin
+    item.syncPinState(isPinned: true, pinKey: pin)
     pinnedItems.append(item)
 
     var order = Defaults[.pinOrder]
@@ -206,15 +210,16 @@ final class PinManager {
   }
 
   private func unpin(_ item: HistoryItemDecorator) {
-    guard item.isPinned else { return }
+    guard item.isPinned, let storedItem = item.storedItem else { return }
 
-    let oldPin = item.item.pin
-    item.item.isPinned = false
-    item.item.pin = nil
+    let oldPin = storedItem.pin ?? item.pinKey
+    storedItem.isPinned = false
+    storedItem.pin = nil
+    item.syncPinState(isPinned: false, pinKey: nil)
     pinnedItems.removeAll { $0 == item }
 
     let pinToRemove: String? = if let oldPin, !oldPin.isEmpty,
-                                  !pinnedItems.contains(where: { $0.item.pin == oldPin }) {
+                                  !pinnedItems.contains(where: { ($0.storedItem?.pin ?? $0.pinKey) == oldPin }) {
       oldPin
     } else {
       nil
@@ -227,7 +232,7 @@ final class PinManager {
   private func reconcileOrder() {
     var order = Defaults[.pinOrder]
     order.reconcile(
-      with: pinnedItems.compactMap(\.item.pin),
+      with: pinnedItems.compactMap { $0.storedItem?.pin ?? $0.pinKey },
       itemIDs: pinnedItems.map(\.id)
     )
     Defaults[.pinOrder] = order
@@ -252,10 +257,12 @@ final class PinManager {
         }
       }
 
+      let lhsPin = lhs.storedItem?.pin ?? lhs.pinKey
+      let rhsPin = rhs.storedItem?.pin ?? rhs.pinKey
       let lhsIndex =
-        lhs.item.pin.flatMap { $0.isEmpty ? nil : pinOrder.firstIndex(of: $0) } ?? Int.max
+        lhsPin.flatMap { $0.isEmpty ? nil : pinOrder.firstIndex(of: $0) } ?? Int.max
       let rhsIndex =
-        rhs.item.pin.flatMap { $0.isEmpty ? nil : pinOrder.firstIndex(of: $0) } ?? Int.max
+        rhsPin.flatMap { $0.isEmpty ? nil : pinOrder.firstIndex(of: $0) } ?? Int.max
 
       if lhsIndex != rhsIndex {
         return lhsIndex < rhsIndex
