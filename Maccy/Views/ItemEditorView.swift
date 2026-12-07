@@ -5,7 +5,9 @@ struct ItemEditorView: View {
   @Environment(AppState.self) private var appState
   @Environment(\.dismiss) private var dismiss
 
-  let item: HistoryItemDecorator
+  let itemID: UUID
+  private let initialTitle: String
+  private let initialIsImage: Bool
 
   @State private var editableTitle: String
   @State private var editableContent: LargeTextView.EditorState
@@ -14,6 +16,14 @@ struct ItemEditorView: View {
   @State private var isTextContent: Bool
   @State private var isRichText: Bool
   @State private var isContentTooLarge: Bool
+
+  private var currentItem: HistoryItemDecorator? {
+    appState.history.storedItem(withID: itemID)
+  }
+
+  private var isImageItem: Bool {
+    currentItem?.item.hasImageContent ?? initialIsImage
+  }
 
   private var hasWarning: Bool {
     isContentTooLarge || (isRichText && editableContent.hasChanges)
@@ -27,19 +37,25 @@ struct ItemEditorView: View {
   @FocusState private var focusedField: Field?
 
   init(for item: HistoryItemDecorator) {
-    self.item = item
-    self._editableTitle = State(initialValue: item.item.title)
+    self.itemID = item.id
+    let titleSource = item.item.editableTitleSource
+    let hasImage = item.item.hasImageContent
+    let initialPin = item.item.pin.flatMap { $0.isEmpty ? nil : $0 }
+
+    self.initialTitle = titleSource
+    self.initialIsImage = hasImage
+    self._editableTitle = State(initialValue: titleSource)
     self._editableContent = State(initialValue: LargeTextView.EditorState(text: item.previewText.string))
-    self._selectedPin = State(initialValue: item.item.pin)
+    self._selectedPin = State(initialValue: initialPin)
 
     self._isContentTooLarge = State(initialValue: item.previewText.isTruncated)
 
     // Content can only be edited safely as plain text.
     self._isTextContent = State(
-      initialValue: item.hasPlainText && !item.hasImage && !item.hasFileURLs
+      initialValue: item.hasPlainText && !hasImage && !item.hasFileURLs
     )
     self._isRichText = State(
-      initialValue: item.hasRichText && !item.hasImage && !item.hasFileURLs
+      initialValue: item.hasRichText && !hasImage && !item.hasFileURLs
     )
   }
 
@@ -52,17 +68,20 @@ struct ItemEditorView: View {
 
           TextField("", text: $editableTitle)
             .accessibilityLabel(Text("Alias", tableName: "PinsSettings"))
-            .disabled(item.hasImage)
+            .disabled(isImageItem)
             .focused($focusedField, equals: .title)
             .onSubmit(saveChanges)
         }
 
-        if item.isPinned {
+        if currentItem?.isPinned == true {
           HStack(alignment: .firstTextBaseline) {
             Text("Key", tableName: "PinsSettings")
               .frame(width: 80, alignment: .leading)
 
             Picker("", selection: $selectedPin) {
+              if currentPin == nil || selectedPin == nil {
+                Text("—").tag(nil as String?)
+              }
               ForEach(uniquePins, id: \.self) { pin in
                 Text(pin).tag(pin as String?)
               }
@@ -120,7 +139,7 @@ struct ItemEditorView: View {
     .accessibilityLabel(Text("EditItem", tableName: "PreviewItemView"))
     .onAppear {
       availablePins = appState.history.availablePins
-      focusedField = item.hasImage ? .pin : .title
+      focusedField = isImageItem ? .pin : .title
     }
     .onExitCommand { dismiss() }
   }
@@ -177,49 +196,43 @@ struct ItemEditorView: View {
     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
   }
 
+  private var currentPin: String? {
+    currentItem?.item.pin.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
   private var uniquePins: [String] {
-    HistoryItem.sortedPins(Set(availablePins + [item.item.pin, selectedPin].compactMap { $0 }))
+    HistoryItem.sortedPins(
+      Set(availablePins + [currentPin, selectedPin].compactMap { $0 }.filter { !$0.isEmpty })
+    )
   }
 
   private var hasChangesToApply: Bool {
-    let titleChanged = !item.hasImage && editableTitle != item.item.title
-    let pinChanged = selectedPin != nil && selectedPin != item.item.pin
+    guard let currentItem else { return false }
+    let titleChanged = !isImageItem && editableTitle != initialTitle
+    let pinChanged = currentItem.isPinned && selectedPin != currentPin
     let contentChanged = (isTextContent || isRichText) && editableContent.hasChanges
     return titleChanged || pinChanged || contentChanged
   }
 
-  private func applyChanges() {
-    if !item.hasImage && editableTitle != item.item.title {
-      item.item.title = editableTitle
-      item.title = editableTitle
-    }
-
-    if let selectedPin {
-      appState.history.updatePin(item.item, to: selectedPin)
-    }
-
-    guard isTextContent || isRichText else { return }
-    guard editableContent.hasChanges,
-          let data = editableContent.text.data(using: .utf8) else { return }
-
-    let historyItem = item.item
-    let stringType = NSPasteboard.PasteboardType.string.rawValue
-    historyItem.contents.removeAll { $0.type != stringType }
-
-    if let index = historyItem.contents.firstIndex(where: {
-      $0.type == stringType
-    }) {
-      historyItem.contents[index].value = data
-    } else {
-      historyItem.contents.append(
-        HistoryItemContent(type: stringType, value: data)
-      )
-    }
-  }
-
   private func saveChanges() {
-    guard hasChangesToApply else { return }
-    applyChanges()
-    dismiss()
+    guard let currentItem, hasChangesToApply else { return }
+
+    let titleChanged = !isImageItem && editableTitle != initialTitle
+    let pinChanged = currentItem.isPinned && selectedPin != currentPin
+    let contentChanged = (isTextContent || isRichText) && editableContent.hasChanges
+
+    let saved = appState.history.saveEdits(
+      forItemID: itemID,
+      newTitle: titleChanged ? editableTitle : nil,
+      newPin: pinChanged ? selectedPin : nil,
+      updatePin: pinChanged,
+      newPlainTextContent: contentChanged ? editableContent.text : nil
+    )
+
+    if saved {
+      dismiss()
+    } else {
+      NSSound.beep()
+    }
   }
 }

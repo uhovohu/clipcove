@@ -54,12 +54,12 @@ class HistoryItem {
 
   @MainActor
   static func availablePins(in items: [HistoryItem]) -> [String] {
-    let assignedPins = Set(items.compactMap(\.pin))
+    let assignedPins = Set(items.compactMap(\.pin).filter { !$0.isEmpty })
     return Array(supportedPins.subtracting(assignedPins))
   }
 
   @MainActor
-  static var randomAvailablePin: String { availablePins.randomElement() ?? "" }
+  static var randomAvailablePin: String? { availablePins.randomElement() }
 
   private static let transientTypes: [String] = [
     NSPasteboard.PasteboardType.modified.rawValue,
@@ -74,12 +74,15 @@ class HistoryItem {
   ]
   private static let imageTypes: [NSPasteboard.PasteboardType] = StorageType.images.types
 
+  var stableID: UUID?
   var application: String?
   var firstCopiedAt: Date = Date.now
   var lastCopiedAt: Date = Date.now
   var numberOfCopies: Int = 1
+  var isPinned: Bool = false
   var pin: String?
   var title = ""
+  var customTitle: String?
 
   @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
   var contents: [HistoryItemContent] = []
@@ -87,9 +90,28 @@ class HistoryItem {
   @Transient private var cachedDecodedImage: NSImage?
 
   init(contents: [HistoryItemContent] = []) {
+    self.stableID = UUID()
     self.firstCopiedAt = firstCopiedAt
     self.lastCopiedAt = lastCopiedAt
     self.contents = contents
+  }
+
+  func ensureStableID() -> UUID {
+    if let stableID {
+      return stableID
+    }
+    let id = UUID()
+    stableID = id
+    return id
+  }
+
+  var isPinnedItem: Bool {
+    isPinned || pin != nil
+  }
+
+  var hasValidPinKey: Bool {
+    guard let pin else { return false }
+    return !pin.isEmpty
   }
 
   func supersedes(_ item: HistoryItem) -> Bool {
@@ -112,32 +134,79 @@ class HistoryItem {
           imageData: pasteboardImageData,
           fileURL: universalClipboardImageURL
         ) {
+          guard !self.isDeleted, self.modelContext != nil else { return }
           self.title = recognizedText
         }
       }
       return ""
     }
 
-    // 1k characters is trade-off for performance
-    var title = previewableText
-      .shortened(to: 1_000)
-      .removingScalarsUnsafeForTitleLayout()
+    return generatedTextTitle(showSpecialSymbols: Defaults[.showSpecialSymbols])
+  }
 
-    if Defaults[.showSpecialSymbols] {
+  @MainActor
+  func generatedTextTitle(showSpecialSymbols: Bool) -> String {
+    let base = previewableText.sanitizedForDisplayTitle()
+    return Self.formatAutoTitle(from: base, showSpecialSymbols: showSpecialSymbols)
+  }
+
+  @MainActor
+  var editableTitleSource: String {
+    if let customTitle {
+      return customTitle
+    }
+    if hasImageContent {
+      return title
+    }
+    if hasLegacyCustomTitle {
+      return title
+    }
+    return displayTitle(showSpecialSymbols: Defaults[.showSpecialSymbols])
+  }
+
+  @MainActor
+  var hasLegacyCustomTitle: Bool {
+    guard customTitle == nil, !hasImageContent, !title.isEmpty else {
+      return false
+    }
+    let base = previewableText.sanitizedForDisplayTitle()
+    let withSymbols = Self.formatAutoTitle(from: base, showSpecialSymbols: true)
+    let withoutSymbols = Self.formatAutoTitle(from: base, showSpecialSymbols: false)
+    return title != withSymbols && title != withoutSymbols
+  }
+
+  @MainActor
+  func displayTitle(showSpecialSymbols: Bool = Defaults[.showSpecialSymbols]) -> String {
+    if let customTitle {
+      return customTitle.sanitizedForDisplayTitle()
+    }
+    if hasImageContent {
+      return title.sanitizedForDisplayTitle()
+    }
+    let base = previewableText.sanitizedForDisplayTitle()
+    let withSymbols = Self.formatAutoTitle(from: base, showSpecialSymbols: true)
+    let withoutSymbols = Self.formatAutoTitle(from: base, showSpecialSymbols: false)
+    if !title.isEmpty && title != withSymbols && title != withoutSymbols {
+      return title.sanitizedForDisplayTitle()
+    }
+    return (showSpecialSymbols ? withSymbols : withoutSymbols).sanitizedForDisplayTitle()
+  }
+
+  private static func formatAutoTitle(from base: String, showSpecialSymbols: Bool) -> String {
+    if showSpecialSymbols {
+      var title = base
       if let range = title.range(of: "^ +", options: .regularExpression) {
         title = title.replacingOccurrences(of: " ", with: "·", range: range)
       }
       if let range = title.range(of: " +$", options: .regularExpression) {
         title = title.replacingOccurrences(of: " ", with: "·", range: range)
       }
-      title = title
+      return title
         .replacingOccurrences(of: "\n", with: "⏎")
         .replacingOccurrences(of: "\t", with: "⇥")
     } else {
-      title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+      return base.trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
-    return title
   }
 
   var previewableText: String {

@@ -252,29 +252,60 @@ private struct FilterPopoverView: View {
     }
   }
 
+  private var maxSourceAppsGridHeight: CGFloat {
+    let screenHeight = appState.appDelegate?.popover.window?.screen?.visibleFrame.height
+      ?? NSScreen.main?.visibleFrame.height
+      ?? 800
+    let availableForGrid = screenHeight - 480
+    let fiveRowHeight = 5 * Popup.FilterPanel.chipHeight + 4 * Popup.FilterPanel.gridSpacing
+    let twoRowHeight = 2 * Popup.FilterPanel.chipHeight + Popup.FilterPanel.gridSpacing
+    return max(twoRowHeight, min(fiveRowHeight, floor(availableForGrid)))
+  }
+
+  private func sourceAppsGridHeight(count: Int) -> CGFloat {
+    let rowCount = (count + 2) / 3
+    guard rowCount > 0 else { return 0 }
+    return CGFloat(rowCount) * Popup.FilterPanel.chipHeight
+      + CGFloat(rowCount - 1) * Popup.FilterPanel.gridSpacing
+  }
+
+  private func sourceAppsGrid(apps: [HistorySourceApp]) -> some View {
+    LazyVGrid(columns: threeColumns, spacing: Popup.FilterPanel.gridSpacing) {
+      ForEach(apps) { app in
+        let isSelected = appState.history.filter.sourceAppID == app.id
+        FilterChipButton(
+          title: Text(app.name),
+          isSelected: isSelected
+        ) {
+          appState.history.filter.sourceAppID = isSelected ? nil : app.id
+        } leadingIcon: {
+          AppImageView(
+            appImage: app.applicationImage,
+            size: NSSize(
+              width: Popup.FilterPanel.chipAppIconSize,
+              height: Popup.FilterPanel.chipAppIconSize
+            )
+          )
+          .clipShape(RoundedRectangle(cornerRadius: Popup.FilterPanel.chipAppIconCornerRadius))
+        }
+      }
+    }
+  }
+
   private func sourceAppsSection(apps: [HistorySourceApp]) -> some View {
-    VStack(alignment: .leading, spacing: Popup.FilterPanel.sectionTitleSpacing) {
+    let naturalHeight = sourceAppsGridHeight(count: apps.count)
+    let maxHeight = maxSourceAppsGridHeight
+
+    return VStack(alignment: .leading, spacing: Popup.FilterPanel.sectionTitleSpacing) {
       sectionTitle("filter_section_source_app")
 
-      LazyVGrid(columns: threeColumns, spacing: Popup.FilterPanel.gridSpacing) {
-        ForEach(apps) { app in
-          let isSelected = appState.history.filter.sourceAppID == app.id
-          FilterChipButton(
-            title: Text(app.name),
-            isSelected: isSelected
-          ) {
-            appState.history.filter.sourceAppID = isSelected ? nil : app.id
-          } leadingIcon: {
-            AppImageView(
-              appImage: app.applicationImage,
-              size: NSSize(
-                width: Popup.FilterPanel.chipAppIconSize,
-                height: Popup.FilterPanel.chipAppIconSize
-              )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: Popup.FilterPanel.chipAppIconCornerRadius))
-          }
+      if naturalHeight > maxHeight {
+        ScrollView {
+          sourceAppsGrid(apps: apps)
         }
+        .frame(height: maxHeight)
+      } else {
+        sourceAppsGrid(apps: apps)
       }
     }
   }

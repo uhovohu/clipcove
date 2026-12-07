@@ -17,9 +17,9 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     NSSize(width: Popup.thumbnailRenderSize, height: Popup.thumbnailRenderSize)
   }
 
-  let id = UUID()
+  let id: UUID
 
-  var title: String = ""
+  private(set) var title: String = ""
   var attributedTitle: AttributedString?
 
   var isVisible: Bool = true
@@ -86,14 +86,18 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // 10k characters seems to be more than enough on large displays
   var text: String { previewText.string.shortened(to: 10_000) }
 
-  var isPinned: Bool { item.pin != nil }
-  var isUnpinned: Bool { item.pin == nil }
+  /// Full, untruncated OCR text for image items.
+  var extractedText: String? {
+    guard item.hasImageContent else { return nil }
+    let raw = item.title
+    return raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : raw
+  }
+
+  var isPinned: Bool { item.isPinnedItem }
+  var isUnpinned: Bool { !item.isPinnedItem }
 
   func hash(into hasher: inout Hasher) {
-    // We need to hash title and attributedTitle, so SwiftUI knows it needs to update the view if they chage
     hasher.combine(id)
-    hasher.combine(title)
-    hasher.combine(attributedTitle)
   }
 
   private(set) var item: HistoryItem
@@ -123,14 +127,22 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   init(_ item: HistoryItem, shortcuts: [KeyShortcut] = []) {
+    self.id = item.ensureStableID()
     self.item = item
     self.shortcuts = shortcuts
-    self.title = item.title
+    self.title = item.displayTitle()
     self.applicationImage = ApplicationImageCache.shared.getImage(item: item)
 
     synchronizeItemPin()
     synchronizeItemTitle()
     synchronizeItemText()
+  }
+
+  func refreshDisplayTitle(showSpecialSymbols: Bool = Defaults[.showSpecialSymbols]) {
+    let nextTitle = item.displayTitle(showSpecialSymbols: showSpecialSymbols)
+    if title != nextTitle {
+      title = nextTitle
+    }
   }
 
   @MainActor
@@ -237,12 +249,15 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   private func synchronizeItemPin() {
     _ = withObservationTracking {
-      item.pin
+      _ = item.pin
+      _ = item.isPinned
     } onChange: { [weak self] in
       DispatchQueue.main.async {
         guard let self else { return }
-        if let pin = self.item.pin {
+        if let pin = self.item.pin, !pin.isEmpty {
           self.shortcuts = KeyShortcut.create(character: pin)
+        } else if self.item.isPinnedItem {
+          self.shortcuts = []
         }
         // History assigns numeric shortcuts when unpinning. Preserve them when
         // this observation callback runs after the history has been updated.
@@ -253,11 +268,12 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   private func synchronizeItemTitle() {
     _ = withObservationTracking {
-      item.title
+      _ = item.title
+      _ = item.customTitle
     } onChange: { [weak self] in
       DispatchQueue.main.async {
         guard let self else { return }
-        self.title = self.item.title
+        self.refreshDisplayTitle()
         self.synchronizeItemTitle()
       }
     }

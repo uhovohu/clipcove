@@ -3,6 +3,7 @@ import Defaults
 import SwiftUI
 
 private final class OverlayScrollerHelperView: NSView {
+  var registerWithPreview = true
   private weak var observedScrollView: NSScrollView?
   private var styleObservation: NSKeyValueObservation?
   private var preferenceObserver: NSObjectProtocol?
@@ -24,7 +25,9 @@ private final class OverlayScrollerHelperView: NSView {
       }
 
       observedScrollView = scrollView
-      AppState.shared.preview.registerScrollView(scrollView)
+      if registerWithPreview {
+        AppState.shared.preview.registerScrollView(scrollView)
+      }
 
       scrollView.contentView.postsBoundsChangedNotifications = true
       boundsObserver = NotificationCenter.default.addObserver(
@@ -83,11 +86,16 @@ private final class OverlayScrollerHelperView: NSView {
 }
 
 private struct OverlayScrollViewConfigurator: NSViewRepresentable {
+  var registerWithPreview = true
+
   func makeNSView(context: Context) -> OverlayScrollerHelperView {
-    OverlayScrollerHelperView()
+    let view = OverlayScrollerHelperView()
+    view.registerWithPreview = registerWithPreview
+    return view
   }
 
   func updateNSView(_ nsView: OverlayScrollerHelperView, context: Context) {
+    nsView.registerWithPreview = registerWithPreview
     nsView.attachIfNeeded()
   }
 }
@@ -100,6 +108,7 @@ struct HistoryListView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   @Default(.previewDelay) private var previewDelay
+  @State private var pinnedContentHeight: CGFloat = 0
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.pinnedItems
@@ -122,6 +131,25 @@ struct HistoryListView: View {
     return Popup.verticalPadding
   }
 
+  private func maxPinnedHeight(
+    historyEmpty: Bool,
+    scrollTopPadding: CGFloat,
+    scrollBottomPadding: CGFloat
+  ) -> CGFloat {
+    let headerHeight = appState.popup.headerHeight > 0 ? appState.popup.headerHeight : Popup.headerHeight
+    let availableBody = max(Popup.itemHeight * 3, Popup.maxHeight - headerHeight - appState.popup.categoryHeight)
+    if historyEmpty {
+      return availableBody
+    }
+    let separatorOverhead = topPadding + Popup.verticalSeparatorPadding + 1
+    let minUnpinnedHeight = 3 * Popup.itemHeight + scrollTopPadding + scrollBottomPadding
+    let halfBody = floor((availableBody - separatorOverhead) * 0.5)
+    return max(
+      Popup.itemHeight * 3,
+      min(halfBody, availableBody - separatorOverhead - minUnpinnedHeight)
+    )
+  }
+
   private func topSeparator() -> some View {
     Divider()
       .padding(.horizontal, Popup.horizontalSeparatorPadding)
@@ -134,11 +162,51 @@ struct HistoryListView: View {
     let topSeparatorVisible = !historyEmpty && topPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = Popup.verticalPadding
+    let pinnedMaxHeight = maxPinnedHeight(
+      historyEmpty: historyEmpty,
+      scrollTopPadding: scrollTopPadding,
+      scrollBottomPadding: scrollBottomPadding
+    )
+    let estimatedMinPinnedHeight = CGFloat(pinnedItems.count) * Popup.itemHeight
+    let shouldScrollPins = topPinsVisible
+      && (pinnedContentHeight > pinnedMaxHeight || estimatedMinPinnedHeight > pinnedMaxHeight)
 
     VStack(spacing: 0) {
       if topPinsVisible {
-        PinsView(items: pinnedItems)
-          .padding(.horizontal, Popup.horizontalPadding)
+        if shouldScrollPins {
+          ScrollView {
+            ScrollViewReader { proxy in
+              PinsView(items: pinnedItems)
+                .padding(.horizontal, Popup.horizontalPadding)
+                .background(OverlayScrollViewConfigurator(registerWithPreview: false))
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                  pinnedContentHeight = height
+                }
+                .task(id: appState.navigator.scrollTarget) {
+                  guard let target = appState.navigator.scrollTarget,
+                        pinnedItems.contains(where: { $0.id == target }) else {
+                    return
+                  }
+
+                  try? await Task.sleep(for: .milliseconds(10))
+                  guard !Task.isCancelled else { return }
+
+                  if let selection = appState.navigator.scrollTarget,
+                     pinnedItems.contains(where: { $0.id == selection }) {
+                    proxy.scrollTo(selection)
+                    appState.navigator.scrollTarget = nil
+                  }
+                }
+            }
+          }
+          .frame(height: pinnedMaxHeight)
+        } else {
+          PinsView(items: pinnedItems)
+            .padding(.horizontal, Popup.horizontalPadding)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+              pinnedContentHeight = height
+            }
+        }
       }
 
       if topSeparatorVisible {
@@ -147,6 +215,19 @@ struct HistoryListView: View {
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
     .readHeight(appState, into: \.popup.extraTopHeight)
+    .onChange(of: topPinsVisible) { _, isVisible in
+      if !isVisible {
+        pinnedContentHeight = 0
+      }
+    }
+    .onChange(of: pinnedItems.isEmpty) { _, isEmpty in
+      if isEmpty {
+        pinnedContentHeight = 0
+      }
+    }
+    .onChange(of: appState.popup.extraTopHeight) {
+      appState.popup.needsResize = true
+    }
 
     ScrollView {
       ScrollViewReader { proxy in
@@ -160,14 +241,19 @@ struct HistoryListView: View {
         .padding(.bottom, scrollBottomPadding)
         .background(OverlayScrollViewConfigurator())
         .task(id: appState.navigator.scrollTarget) {
-          guard appState.navigator.scrollTarget != nil else { return }
+          guard let target = appState.navigator.scrollTarget else { return }
+          if shouldScrollPins && pinnedItems.contains(where: { $0.id == target }) {
+            return
+          }
 
           try? await Task.sleep(for: .milliseconds(10))
           guard !Task.isCancelled else { return }
 
           if let selection = appState.navigator.scrollTarget {
-            proxy.scrollTo(selection)
-            appState.navigator.scrollTarget = nil
+            if !shouldScrollPins || !pinnedItems.contains(where: { $0.id == selection }) {
+              proxy.scrollTo(selection)
+              appState.navigator.scrollTarget = nil
+            }
           }
         }
         .onChange(of: scenePhase, initial: true) {

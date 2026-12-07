@@ -423,8 +423,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
+  private static let maxSessionLogEntries = 100
+
   @ObservationIgnored
-  private var sessionLog: [Int: HistoryItem] = [:]
+  private var sessionLog: [Int: UUID] = [:]
+  @ObservationIgnored
+  private var sessionLogOrder: [Int] = []
 
 #if DEBUG
   static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -481,10 +485,39 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  private func normalizeLoadedItems(_ items: [HistoryItem]) {
+    var needsSave = false
+    for item in items {
+      if item.stableID == nil {
+        item.stableID = UUID()
+        needsSave = true
+      }
+      if let pin = item.pin {
+        if pin.isEmpty {
+          item.isPinned = true
+          item.pin = nil
+          needsSave = true
+        } else if !item.isPinned {
+          item.isPinned = true
+          needsSave = true
+        }
+      }
+    }
+    if needsSave {
+      try? Storage.shared.context.save()
+    }
+  }
+
+  @MainActor
   func load() async throws {
     let descriptor = FetchDescriptor<HistoryItem>()
     let results = try Storage.shared.context.fetch(descriptor)
+    normalizeLoadedItems(results)
+    let previousPinned = allPinnedItems
+    let previousUnpinned = allUnpinnedItems
     let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
+    previousPinned.forEach(cleanup)
+    previousUnpinned.forEach(cleanup)
     pinManager.load(from: decorators)
     allUnpinnedItems = decorators.filter(\.isUnpinned)
     if isFiltered {
@@ -495,8 +528,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     limitHistorySize(to: Defaults[.size])
+    pruneSessionLog(keeping: storedItemIDs())
 
     updateShortcuts()
+    reconcileActiveTargets()
     // Ensure that panel size is proper *after* loading all items.
     Task {
       AppState.shared.popup.needsResize = true
@@ -505,8 +540,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func limitHistorySize(to maxSize: Int) {
-    if allUnpinnedItems.count >= maxSize {
-      allUnpinnedItems[maxSize...].forEach { _ = delete($0) }
+    let limit = max(0, maxSize)
+    if allUnpinnedItems.count > limit {
+      Array(allUnpinnedItems[limit...]).forEach { _ = delete($0) }
     }
   }
 
@@ -522,6 +558,61 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func add(_ item: HistoryItem) -> HistoryItemDecorator {
     let isFromMaccy = item.fromMaccy
+    let modifiedExisting = isModified(item)
+
+    if let existingDecorator = findSimilarDecorator(item, modifiedMatch: modifiedExisting) {
+      let existingItem = existingDecorator.item
+      let isModifiedUpdate = modifiedExisting != nil
+
+      if isModifiedUpdate {
+        deleteContents(of: existingItem)
+        let incomingContents = item.contents
+        item.contents = []
+        if #available(macOS 15.0, *) {
+          incomingContents.forEach(Storage.shared.context.insert)
+        }
+        existingItem.contents = incomingContents
+        existingDecorator.cleanupImages()
+      }
+
+      existingItem.lastCopiedAt = item.lastCopiedAt
+      existingItem.numberOfCopies += item.numberOfCopies
+      if !isFromMaccy, let application = item.application {
+        existingItem.application = application
+        existingDecorator.applicationImage = ApplicationImageCache.shared.getImage(item: existingItem)
+      }
+
+      if #unavailable(macOS 15.0) {
+        deleteFromStorage(item)
+      }
+
+      Storage.shared.context.processPendingChanges()
+      try? Storage.shared.context.save()
+
+      if isModifiedUpdate {
+        if existingItem.customTitle == nil {
+          existingItem.title = existingItem.generateTitle()
+        }
+        existingDecorator.refreshDisplayTitle()
+      }
+
+      if existingDecorator.isUnpinned {
+        allUnpinnedItems.removeAll { $0 == existingDecorator }
+        insertUnpinned(existingDecorator)
+      }
+
+      limitHistorySize(to: Defaults[.size])
+      recordSessionLog(changeCount: Clipboard.shared.changeCount, itemID: existingDecorator.id)
+
+      if !isFiltered {
+        updateUnpinnedShortcuts()
+      } else {
+        updateFilteredItems()
+      }
+      reconcileActiveTargets()
+      AppState.shared.popup.needsResize = true
+      return existingDecorator
+    }
 
     if #available(macOS 15.0, *) {
       try? History.shared.insertIntoStorage(item)
@@ -530,57 +621,32 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       // It was already inserted after creation in Clipboard.swift
     }
 
-    var replacedPinnedItem: HistoryItemDecorator?
-    if let existingHistoryItem = findSimilarItem(item) {
-      if isModified(item) == nil {
-        transferContents(from: existingHistoryItem, to: item)
-      }
-      item.firstCopiedAt = existingHistoryItem.firstCopiedAt
-      item.numberOfCopies += existingHistoryItem.numberOfCopies
-      item.pin = existingHistoryItem.pin
-      item.title = existingHistoryItem.title
-      if isFromMaccy || item.application == nil {
-        item.application = existingHistoryItem.application
-      }
-      logger.info("Removing duplicate history item")
-      if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
-        cleanup(existingDecorator)
-        allUnpinnedItems.removeAll { $0 == existingDecorator }
-        if existingDecorator.isPinned {
-          replacedPinnedItem = existingDecorator
-        }
-      }
-      deleteFromStorage(existingHistoryItem)
-    } else {
-      Task {
-        Notifier.notify(sound: .write)
-      }
+    Task {
+      Notifier.notify(sound: .write)
     }
 
     // Remove exceeding items. Do this after the item is added to avoid removing something
     // if a duplicate was found as then the size already stayed the same.
-    limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
-
-    sessionLog[Clipboard.shared.changeCount] = item
+    limitHistorySize(to: item.isPinnedItem ? Defaults[.size] : Defaults[.size] - 1)
 
     let itemDecorator: HistoryItemDecorator
-    if let pin = item.pin {
-      itemDecorator = HistoryItemDecorator(item, shortcuts: KeyShortcut.create(character: pin))
-      if let replacedPinnedItem {
-        pinManager.replace(replacedPinnedItem, with: itemDecorator)
-      } else {
-        pinManager.add(itemDecorator)
-      }
+    if item.isPinnedItem {
+      let shortcuts = item.pin.flatMap { $0.isEmpty ? nil : KeyShortcut.create(character: $0) } ?? []
+      itemDecorator = HistoryItemDecorator(item, shortcuts: shortcuts)
+      pinManager.add(itemDecorator)
     } else {
       itemDecorator = HistoryItemDecorator(item)
       insertUnpinned(itemDecorator)
     }
+
+    recordSessionLog(changeCount: Clipboard.shared.changeCount, itemID: itemDecorator.id)
 
     if !isFiltered {
       updateUnpinnedShortcuts()
     } else {
       updateFilteredItems()
     }
+    reconcileActiveTargets()
     AppState.shared.popup.needsResize = true
     return itemDecorator
   }
@@ -606,6 +672,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     do {
       let descriptor = FetchDescriptor<HistoryItem>()
       let results = try Storage.shared.context.fetch(descriptor)
+      normalizeLoadedItems(results)
       let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
       allPinnedItems.forEach(cleanup)
       allUnpinnedItems.forEach(cleanup)
@@ -617,9 +684,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         filteredPinnedItems = allPinnedItems
         filteredUnpinnedItems = allUnpinnedItems
       }
-      sessionLog.removeAll()
+      clearSessionLog()
       updateShortcuts()
-      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+      reconcileActiveTargets()
       AppState.shared.popup.needsResize = true
     } catch {
       logger.error("Failed to reload history after storage error: \(String(reflecting: error))")
@@ -628,21 +695,17 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func clear() {
-    let sessionKeysToRemove = sessionLog.compactMap { key, value in
-      value.pin == nil ? key : nil
-    }
-
     do {
       try withLogging("Clearing history") {
         let context = Storage.shared.context
         try context.transaction {
           try context.delete(
             model: HistoryItem.self,
-            where: #Predicate { $0.pin == nil }
+            where: #Predicate { !$0.isPinned && $0.pin == nil }
           )
           try context.delete(
             model: HistoryItemContent.self,
-            where: #Predicate { $0.item?.pin == nil }
+            where: #Predicate { $0.item?.isPinned == false && $0.item?.pin == nil }
           )
         }
         context.processPendingChanges()
@@ -657,9 +720,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     allUnpinnedItems.forEach(cleanup)
     allUnpinnedItems.removeAll()
     filteredUnpinnedItems.removeAll()
-    for key in sessionKeysToRemove {
-      sessionLog.removeValue(forKey: key)
-    }
+    pruneSessionLog(keeping: Set(allPinnedItems.map(\.id)))
+    reconcileActiveTargets()
 
     Clipboard.shared.clear()
     AppState.shared.popup.close()
@@ -697,7 +759,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredPinnedItems.removeAll()
     filteredUnpinnedItems.removeAll()
     pinManager.removeAll()
-    sessionLog.removeAll()
+    clearSessionLog()
+    reconcileActiveTargets()
 
     Clipboard.shared.clear()
     AppState.shared.popup.close()
@@ -709,13 +772,19 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @discardableResult
   @MainActor
   func delete(_ item: HistoryItemDecorator?) -> Bool {
-    guard let item else { return false }
+    guard let item, let currentItem = storedItem(withID: item.id) else { return false }
 
-    let pin = item.item.pin
+    let preferredSelectionID: UUID? = if AppState.shared.navigator.leadSelection == currentItem.id {
+      nearestVisible(to: currentItem) { $0.id != currentItem.id }?.id
+    } else {
+      nil
+    }
+
+    let pin = currentItem.item.pin
     do {
       try withLogging("Removing history item") {
         let context = Storage.shared.context
-        deleteFromStorage(item.item)
+        deleteFromStorage(currentItem.item)
         context.processPendingChanges()
         try context.save()
       }
@@ -725,26 +794,20 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return false
     }
 
-    cleanup(item)
-    pinManager.remove(item, pin: pin)
-    allUnpinnedItems.removeAll { $0 == item }
-    filteredPinnedItems.removeAll { $0 == item }
-    filteredUnpinnedItems.removeAll { $0 == item }
-    sessionLog.removeValues { $0 == item.item }
-    AppState.shared.removeCheckedID(item.id)
+    cleanup(currentItem)
+    pinManager.remove(currentItem, pin: pin)
+    allUnpinnedItems.removeAll { $0 == currentItem }
+    filteredPinnedItems.removeAll { $0 == currentItem }
+    filteredUnpinnedItems.removeAll { $0 == currentItem }
+    removeSessionLogEntries(forItemID: currentItem.id)
+    AppState.shared.removeCheckedID(currentItem.id)
 
     updateUnpinnedShortcuts()
+    reconcileActiveTargets(preferredSelectionID: preferredSelectionID)
     Task {
       AppState.shared.popup.needsResize = true
     }
     return true
-  }
-
-  @MainActor
-  private func transferContents(from existingItem: HistoryItem, to newItem: HistoryItem) {
-    deleteContents(of: newItem)
-    newItem.contents = existingItem.contents
-    existingItem.contents = []
   }
 
   @MainActor
@@ -755,7 +818,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func deleteContents(of item: HistoryItem) {
-    item.contents.forEach(Storage.shared.context.delete)
+    let contents = item.contents
+    item.contents = []
+    for content in contents {
+      content.item = nil
+      Storage.shared.context.delete(content)
+    }
   }
 
   @MainActor
@@ -765,7 +833,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func select(_ item: HistoryItemDecorator?, flags modifierFlags: NSEvent.ModifierFlags) {
-    guard let item else {
+    guard let item,
+          let currentItem = storedItem(withID: item.id),
+          !currentItem.item.isDeleted,
+          currentItem.item.modelContext != nil else {
       return
     }
 
@@ -774,7 +845,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     if modifierFlags.isEmpty {
       AppState.shared.popup.close()
       let copiedChangeCount = Clipboard.shared.copy(
-        item.item,
+        currentItem.item,
         removeFormatting: Defaults[.removeFormattingByDefault]
       )
       if Defaults[.pasteByDefault] {
@@ -784,14 +855,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       switch HistoryItemAction(modifierFlags) {
       case .copy:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
+        Clipboard.shared.copy(currentItem.item)
       case .paste:
         AppState.shared.popup.close()
-        let copiedChangeCount = Clipboard.shared.copy(item.item)
+        let copiedChangeCount = Clipboard.shared.copy(currentItem.item)
         Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .pasteWithoutFormatting:
         AppState.shared.popup.close()
-        let copiedChangeCount = Clipboard.shared.copy(item.item, removeFormatting: true)
+        let copiedChangeCount = Clipboard.shared.copy(currentItem.item, removeFormatting: true)
         Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .unknown:
         return
@@ -805,16 +876,19 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func togglePin(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+    guard let item, let currentItem = storedItem(withID: item.id) else { return }
 
-    let wasPinned = item.isPinned
-    pinManager.toggle(item)
-    guard item.isPinned != wasPinned else { return }
+    let wasPinned = currentItem.isPinned
+    pinManager.toggle(currentItem)
+    guard currentItem.isPinned != wasPinned else { return }
+
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
 
     if wasPinned {
-      insertUnpinned(item)
+      insertUnpinned(currentItem)
     } else {
-      allUnpinnedItems.removeAll { $0 == item }
+      allUnpinnedItems.removeAll { $0 == currentItem }
     }
 
     searchQuery = ""
@@ -823,8 +897,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       updateUnpinnedShortcuts()
     }
-    if item.isUnpinned {
-      AppState.shared.navigator.scrollTarget = item.id
+    reconcileActiveTargets()
+    if currentItem.isUnpinned {
+      AppState.shared.navigator.scrollTarget = currentItem.id
     }
   }
 
@@ -835,11 +910,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func updatePin(_ item: HistoryItem, to pin: String) {
-    guard let itemDecorator = firstStoredItem(where: { $0.item.id == item.id }) else { return }
+  func updatePin(_ item: HistoryItem, to pin: String?) {
+    guard let itemDecorator = storedItem(withID: item.ensureStableID()) else { return }
 
     let wasPinned = itemDecorator.isPinned
     pinManager.updatePin(of: itemDecorator, to: pin)
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
     if !wasPinned && itemDecorator.isPinned {
       allUnpinnedItems.removeAll { $0 == itemDecorator }
     }
@@ -847,20 +924,204 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  private func findSimilarItem(_ item: HistoryItem) -> HistoryItem? {
-    if let duplicate = firstStoredItem(where: { $0.item != item && $0.item.supersedes(item) }) {
-      return duplicate.item
+  func saveEdits(
+    forItemID itemID: UUID,
+    newTitle: String?,
+    newPin: String?,
+    updatePin: Bool,
+    newPlainTextContent: String?
+  ) -> Bool {
+    guard let decorator = storedItem(withID: itemID),
+          !decorator.item.isDeleted,
+          decorator.item.modelContext != nil else {
+      return false
     }
 
-    return isModified(item)
+    let historyItem = decorator.item
+    let oldPin = historyItem.pin
+    let normalizedNewPin: String? = if let newPin, !newPin.isEmpty { newPin } else { nil }
+
+    if updatePin {
+      guard historyItem.isPinnedItem,
+            pinManager.canUpdatePin(of: decorator, to: normalizedNewPin) else {
+        return false
+      }
+    }
+
+    var replacementData: Data?
+    if let newPlainTextContent {
+      guard let data = newPlainTextContent.data(using: .utf8) else {
+        return false
+      }
+      replacementData = data
+    }
+
+    let context = Storage.shared.context
+
+    if let newTitle, !historyItem.hasImageContent {
+      historyItem.customTitle = newTitle
+      historyItem.title = newTitle
+    }
+
+    if updatePin {
+      historyItem.pin = normalizedNewPin
+    }
+
+    if let data = replacementData {
+      let stringType = NSPasteboard.PasteboardType.string.rawValue
+      let existingStringContent = historyItem.contents.first { $0.type == stringType }
+      let removedContents = historyItem.contents.filter { $0 !== existingStringContent }
+
+      if let existingStringContent {
+        existingStringContent.value = data
+        historyItem.contents = [existingStringContent]
+      } else {
+        let newContent = HistoryItemContent(type: stringType, value: data)
+        context.insert(newContent)
+        historyItem.contents = [newContent]
+      }
+
+      for content in removedContents {
+        content.item = nil
+        context.delete(content)
+      }
+    }
+
+    do {
+      context.processPendingChanges()
+      try context.save()
+    } catch {
+      logger.error("Failed to save edits to history item: \(String(reflecting: error))")
+      context.rollback()
+      decorator.refreshDisplayTitle()
+      return false
+    }
+
+    if updatePin {
+      pinManager.applySavedPinChange(of: decorator, from: oldPin, to: normalizedNewPin)
+      updateShortcuts()
+    }
+
+    decorator.refreshDisplayTitle()
+    if isFiltered {
+      updateFilteredItems()
+    }
+    reconcileActiveTargets()
+    return true
   }
 
-  private func isModified(_ item: HistoryItem) -> HistoryItem? {
-    if let modified = item.modified, sessionLog.keys.contains(modified) {
-      return sessionLog[modified]
+  @MainActor
+  private func findSimilarDecorator(
+    _ item: HistoryItem,
+    modifiedMatch: HistoryItemDecorator?
+  ) -> HistoryItemDecorator? {
+    if let duplicate = firstStoredItem(where: { $0.item != item && $0.item.supersedes(item) }) {
+      return duplicate
     }
 
-    return nil
+    return modifiedMatch
+  }
+
+  @MainActor
+  private func isModified(_ item: HistoryItem) -> HistoryItemDecorator? {
+    guard let modified = item.modified,
+          let id = sessionLog[modified] else {
+      return nil
+    }
+    guard let decorator = storedItem(withID: id),
+          !decorator.item.isDeleted,
+          decorator.item.modelContext != nil else {
+      sessionLog.removeValue(forKey: modified)
+      sessionLogOrder.removeAll { $0 == modified }
+      return nil
+    }
+    return decorator
+  }
+
+  private func recordSessionLog(changeCount: Int, itemID: UUID) {
+    if sessionLog[changeCount] != nil {
+      sessionLogOrder.removeAll { $0 == changeCount }
+    }
+    sessionLog[changeCount] = itemID
+    sessionLogOrder.append(changeCount)
+
+    while sessionLogOrder.count > Self.maxSessionLogEntries {
+      let oldestKey = sessionLogOrder.removeFirst()
+      sessionLog.removeValue(forKey: oldestKey)
+    }
+  }
+
+  private func removeSessionLogEntries(forItemID id: UUID) {
+    let keysToRemove = sessionLog.compactMap { key, value in
+      value == id ? key : nil
+    }
+    guard !keysToRemove.isEmpty else { return }
+    let removedSet = Set(keysToRemove)
+    for key in keysToRemove {
+      sessionLog.removeValue(forKey: key)
+    }
+    sessionLogOrder.removeAll { removedSet.contains($0) }
+  }
+
+  private func pruneSessionLog(keeping validIDs: Set<UUID>) {
+    let keysToRemove = sessionLog.compactMap { key, value in
+      validIDs.contains(value) ? nil : key
+    }
+    guard !keysToRemove.isEmpty else { return }
+    let removedSet = Set(keysToRemove)
+    for key in keysToRemove {
+      sessionLog.removeValue(forKey: key)
+    }
+    sessionLogOrder.removeAll { removedSet.contains($0) }
+  }
+
+  private func clearSessionLog() {
+    sessionLog.removeAll()
+    sessionLogOrder.removeAll()
+  }
+
+  private func storedItemIDs() -> Set<UUID> {
+    Set(allPinnedItems.map(\.id) + allUnpinnedItems.map(\.id))
+  }
+
+  private func visibleItem(withID id: UUID) -> HistoryItemDecorator? {
+    pinnedItems.first { $0.id == id } ?? unpinnedItems.first { $0.id == id }
+  }
+
+  @MainActor
+  private func reconcileActiveTargets(preferredSelectionID: UUID? = nil) {
+    let appState = AppState.shared
+
+    if !appState.checkedIDs.isEmpty {
+      let validIDs = storedItemIDs()
+      appState.checkedIDs.removeAll { !validIDs.contains($0) }
+    }
+
+    if let editingItem = appState.editingItem {
+      if let current = storedItem(withID: editingItem.id),
+         !current.item.isDeleted,
+         current.item.modelContext != nil {
+        if current !== editingItem {
+          appState.editingItem = current
+        }
+      } else {
+        appState.editingItem = nil
+      }
+    }
+
+    if let lead = appState.navigator.leadHistoryItem {
+      if let current = visibleItem(withID: lead.id) {
+        if current !== lead {
+          appState.navigator.selectWithoutScrolling(item: current)
+        }
+      } else if let preferredSelectionID, let preferred = visibleItem(withID: preferredSelectionID) {
+        appState.navigator.select(item: preferred)
+      } else {
+        appState.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+      }
+    } else if let preferredSelectionID, let preferred = visibleItem(withID: preferredSelectionID) {
+      appState.navigator.select(item: preferred)
+    }
   }
 
   private func updateFilteredItems() {
@@ -922,8 +1183,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   private func updateShortcuts() {
     for item in pinManager.pinnedItems {
-      if let pin = item.item.pin {
+      if let pin = item.item.pin, !pin.isEmpty {
         item.shortcuts = KeyShortcut.create(character: pin)
+      } else {
+        item.shortcuts = []
       }
     }
 
@@ -932,15 +1195,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
-      updateTitle(item: item, title: item.item.generateTitle())
+    let showSpecialSymbols = Defaults[.showSpecialSymbols]
+    for item in ConcatenatedCollection(allPinnedItems, allUnpinnedItems)
+    where !item.item.hasImageContent {
+      item.refreshDisplayTitle(showSpecialSymbols: showSpecialSymbols)
     }
-  }
-
-  @MainActor
-  private func updateTitle(item: HistoryItemDecorator, title: String) {
-    item.title = title
-    item.item.title = title
+    if isFiltered {
+      updateFilteredItems()
+    }
   }
 
   private func updateUnpinnedShortcuts() {

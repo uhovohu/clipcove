@@ -25,23 +25,23 @@ class Sorter {
 
   func sort(_ items: [HistoryItem], by: By = Defaults[.sortBy]) -> [HistoryItem] {
     let sortedUnpinned = items
-      .filter { $0.pin == nil }
+      .filter { !$0.isPinnedItem }
       .sorted(by: { bySortingAlgorithm($0, $1, by) })
 
-    let pinnedItems = items.filter { $0.pin != nil }
+    let pinnedItems = items.filter { $0.isPinnedItem }
     let pinOrder = Defaults[.pinOrder].pins
 
     var pinnedByPin: [String: HistoryItem] = [:]
     for item in pinnedItems {
-      if let pin = item.pin {
+      if let pin = item.pin, !pin.isEmpty {
         pinnedByPin[pin] = item
       }
     }
 
     var orderedPinned: [HistoryItem] = pinOrder.compactMap { pinnedByPin[$0] }
     let orderedPinSet = Set(pinOrder)
-    orderedPinned += pinnedItems.filter {
-      guard let pin = $0.pin else { return false }
+    orderedPinned += pinnedItems.filter { item in
+      guard let pin = item.pin, !pin.isEmpty else { return true }
       return !orderedPinSet.contains(pin)
     }
 

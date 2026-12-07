@@ -23,7 +23,21 @@ class AppState: Sendable {
   var preview: SlideoutController
   var modifierFlags: ModifierFlags
 
-  var isEditingItem: Bool = false
+  var editingItem: HistoryItemDecorator? {
+    didSet {
+      let isEditing = editingItem != nil
+      if isEditingItem != isEditing {
+        isEditingItem = isEditing
+      }
+    }
+  }
+  var isEditingItem: Bool = false {
+    didSet {
+      if !isEditingItem && editingItem != nil {
+        editingItem = nil
+      }
+    }
+  }
   var isFilterPopoverOpen: Bool = false
   var suppressMainPopoverCloseForFilter: Bool = false
   var isMultiSelecting: Bool = false
@@ -150,12 +164,9 @@ class AppState: Sendable {
   @MainActor
   func deleteSelection() {
     guard let leadItem = navigator.leadHistoryItem else { return }
-    let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
     withTransaction(Transaction()) {
-      if history.delete(leadItem) {
-        navigator.select(item: nextUnselectedItem)
-      }
+      _ = history.delete(leadItem)
     }
   }
 

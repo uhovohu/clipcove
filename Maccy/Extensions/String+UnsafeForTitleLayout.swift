@@ -23,6 +23,12 @@ extension String {
   // U+FFFC followed by a combining mark forms a single grapheme cluster, so
   // comparing Characters would leave the unsafe scalar in place and the hang
   // would survive.
+  static let maxDisplayTitleLength = 1_000
+
+  func sanitizedForDisplayTitle(maxLength: Int = Self.maxDisplayTitleLength) -> String {
+    shortened(to: maxLength).removingScalarsUnsafeForTitleLayout()
+  }
+
   func removingScalarsUnsafeForTitleLayout() -> String {
     guard containsScalarsUnsafeForTitleLayout else {
       return self

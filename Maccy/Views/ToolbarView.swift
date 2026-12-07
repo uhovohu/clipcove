@@ -65,7 +65,6 @@ struct ToolbarButton<Label: View>: View {
 
 struct ToolbarView: View {
   @State private var appState = AppState.shared
-  @State private var editingItem: HistoryItemDecorator?
 
   @Namespace var unionNamespace
 
@@ -91,12 +90,7 @@ struct ToolbarView: View {
   }
 
   private var selectedImageText: String? {
-    guard let item = selectedImageItem else {
-      return nil
-    }
-
-    let text = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    return text.isEmpty ? nil : item.title
+    selectedImageItem?.extractedText
   }
 
   private var editItemEnabled: Bool {
@@ -115,9 +109,13 @@ struct ToolbarView: View {
 
       if selectedItem != nil {
         // Only for images with recognized text.
-        if let selectedImageText {
+        if selectedImageText != nil {
           ToolbarButton {
-            Clipboard.shared.copyInMaccy(selectedImageText)
+            if let id = selectedImageItem?.id,
+               let current = appState.history.storedItem(withID: id),
+               let text = current.extractedText {
+              Clipboard.shared.copyInMaccy(text)
+            }
           } label: {
             HeaderIcon(name: "text.viewfinder")
           }
@@ -125,8 +123,7 @@ struct ToolbarView: View {
         }
 
         ToolbarButton {
-          appState.isEditingItem = true
-          editingItem = editableItem
+          appState.editingItem = editableItem
         } label: {
           HeaderIcon(name: "square.and.pencil")
         }
@@ -167,7 +164,7 @@ struct ToolbarView: View {
     }
     // Buttons follow the selection instantly; no fades while browsing the list.
     .transaction { $0.animation = nil }
-    .sheet(item: $editingItem, onDismiss: {
+    .sheet(item: $appState.editingItem, onDismiss: {
       finishEditingPinnedItem()
     }) { item in
       ItemEditorView(for: item)
@@ -175,8 +172,7 @@ struct ToolbarView: View {
   }
 
   private func finishEditingPinnedItem() {
-    editingItem = nil
-    appState.isEditingItem = false
+    appState.editingItem = nil
   }
 }
 

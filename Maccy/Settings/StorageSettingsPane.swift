@@ -3,64 +3,24 @@ import Defaults
 import Settings
 
 struct StorageSettingsPane: View {
-  @Observable
-  class ViewModel {
-    var saveFiles = false {
-      didSet {
-        Defaults.withoutPropagation {
-          if saveFiles {
-            Defaults[.enabledPasteboardTypes].formUnion(StorageType.files.types)
-          } else {
-            Defaults[.enabledPasteboardTypes].subtract(StorageType.files.types)
-          }
-        }
-      }
-    }
-
-    var saveImages = false {
-      didSet {
-        Defaults.withoutPropagation {
-          if saveImages {
-            Defaults[.enabledPasteboardTypes].formUnion(StorageType.images.types)
-          } else {
-            Defaults[.enabledPasteboardTypes].subtract(StorageType.images.types)
-          }
-        }
-      }
-    }
-
-    var saveText = false {
-      didSet {
-        Defaults.withoutPropagation {
-          if saveText {
-            Defaults[.enabledPasteboardTypes].formUnion(StorageType.text.types)
-          } else {
-            Defaults[.enabledPasteboardTypes].subtract(StorageType.text.types)
-          }
-        }
-      }
-    }
-
-    private var observer: Defaults.Observation?
-
-    init() {
-      observer = Defaults.observe(.enabledPasteboardTypes) { change in
-        self.saveFiles = change.newValue.isSuperset(of: StorageType.files.types)
-        self.saveImages = change.newValue.isSuperset(of: StorageType.images.types)
-        self.saveText = change.newValue.isSuperset(of: StorageType.text.types)
-      }
-    }
-
-    isolated deinit {
-      observer?.invalidate()
-    }
-  }
-
+  @Default(.enabledPasteboardTypes) private var enabledPasteboardTypes
   @Default(.size) private var size
   @Default(.sortBy) private var sortBy
 
-  @State private var viewModel = ViewModel()
   @State private var storageSize = Storage.shared.size
+
+  private func binding(for storageType: StorageType) -> Binding<Bool> {
+    Binding(
+      get: { enabledPasteboardTypes.isSuperset(of: storageType.types) },
+      set: { isEnabled in
+        if isEnabled {
+          enabledPasteboardTypes.formUnion(storageType.types)
+        } else {
+          enabledPasteboardTypes.subtract(storageType.types)
+        }
+      }
+    )
+  }
 
   private let sizeFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
@@ -76,15 +36,15 @@ struct StorageSettingsPane: View {
         label: { Text("Save", tableName: "StorageSettings") }
       ) {
         Toggle(
-          isOn: $viewModel.saveFiles,
+          isOn: binding(for: .files),
           label: { Text("Files", tableName: "StorageSettings") }
         )
         Toggle(
-          isOn: $viewModel.saveImages,
+          isOn: binding(for: .images),
           label: { Text("Images", tableName: "StorageSettings") }
         )
         Toggle(
-          isOn: $viewModel.saveText,
+          isOn: binding(for: .text),
           label: { Text("Text", tableName: "StorageSettings") }
         )
         Text("SaveDescription", tableName: "StorageSettings")
