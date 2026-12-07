@@ -30,7 +30,7 @@ struct HeaderView: View {
         }
         .shortcutKeyHelp(
           name: .togglePreview,
-          key: controller.state.isOpen ? "ClosePreview" : "OpenPreview",
+          key: controller.isOpen ? "ClosePreview" : "OpenPreview",
           tableName: "PreviewItemView",
           replacementKey: "previewKey"
         )

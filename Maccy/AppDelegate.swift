@@ -5,12 +5,15 @@ import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
-  var panel: FloatingPanel<ContentView>!
+  var popover: PopupPopover<ContentView>!
+
+  var statusBarButton: NSStatusBarButton? {
+    statusItem.button
+  }
 
   @objc
   private lazy var statusItem: NSStatusItem = {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    statusItem.behavior = .removalAllowed
     statusItem.button?.action = #selector(performStatusItemClick)
     statusItem.button?.image = Defaults[.menuIcon].image
     statusItem.button?.imagePosition = .imageLeft
@@ -33,9 +36,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     Defaults[.ignoreEvents] || Defaults[.enabledPasteboardTypes].isEmpty
   }
 
-  private var statusItemVisibilityObserver: NSKeyValueObservation?
-
-  func applicationWillFinishLaunching(_ notification: Notification) { // swiftlint:disable:this function_body_length
+  func applicationWillFinishLaunching(_ notification: Notification) {
     #if DEBUG
     if Self.isTesting {
       SPUUpdater(hostBundle: Bundle.main,
@@ -48,7 +49,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #endif
 
-    // Bridge FloatingPanel via AppDelegate.
+    // Bridge PopupPopover via AppDelegate.
     AppState.shared.appDelegate = self
 
     Clipboard.shared.onNewCopy { History.shared.add($0) }
@@ -57,18 +58,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     Task {
       for await _ in Defaults.updates(.clipboardCheckInterval, initial: false) {
         Clipboard.shared.restart()
-      }
-    }
-
-    statusItemVisibilityObserver = observe(\.statusItem.isVisible, options: .new) { _, change in
-      if let newValue = change.newValue, Defaults[.showInStatusBar] != newValue {
-        Defaults[.showInStatusBar] = newValue
-      }
-    }
-
-    Task {
-      for await value in Defaults.updates(.showInStatusBar) {
-        statusItem.isVisible = value
       }
     }
 
@@ -110,18 +99,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
 
-    panel = FloatingPanel(
-      contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]),
-      identifier: Bundle.main.bundleIdentifier ?? "org.p0deje.Maccy",
+    popover = PopupPopover(
       statusBarButton: statusItem.button,
       onClose: { AppState.shared.popup.reset() }
     ) {
       ContentView()
     }
+
+    Task {
+      try? await AppState.shared.history.load()
+    }
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    panel.toggle(height: AppState.shared.popup.height)
+    popover.toggle(height: AppState.shared.popup.height)
     return true
   }
 
@@ -198,7 +189,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
 
-    panel.toggle(height: AppState.shared.popup.height, at: .statusItem)
+    popover.toggle(height: AppState.shared.popup.height)
   }
 
   private func synchronizeMenuIconText() {

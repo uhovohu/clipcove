@@ -34,17 +34,6 @@ extension View {
     readHeight(Binding(state, keyPath: keyPath))
   }
 
-  func readWidth<State>(
-    _ state: State,
-    into keyPath: ReferenceWritableKeyPath<State, CGFloat>
-  ) -> some View {
-    readWidth(Binding(state, keyPath: keyPath))
-  }
-
-  func readWidth(_ value: Binding<CGFloat>) -> some View {
-    modifier(SizeReaderModifier(value: value, mapper: \.width))
-  }
-
   func readHeight(_ value: Binding<CGFloat>) -> some View {
     modifier(SizeReaderModifier(value: value, mapper: \.height))
   }

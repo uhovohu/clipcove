@@ -17,7 +17,7 @@ struct FooterItemView: View {
       }
     }
     .onHover { hovering in
-      if hovering && appState.preview.state.isOpen {
+      if hovering && appState.preview.isOpen {
         appState.preview.togglePreview()
       }
     }

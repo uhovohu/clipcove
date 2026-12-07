@@ -17,6 +17,8 @@ enum PopupState {
 
 @Observable
 class Popup {
+  static let width: CGFloat = 320
+  static let maxHeight: CGFloat = 450
   static let verticalSeparatorPadding = 6.0
   static let horizontalSeparatorPadding = 6.0
   static let verticalPadding: CGFloat = 5
@@ -37,12 +39,17 @@ class Popup {
     22
   }
 
+  var isPresented = false
   var needsResize = false
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
   var extraBottomHeight: CGFloat = 0
   var footerHeight: CGFloat = 0
+
+  var currentWidth: CGFloat {
+    Self.width + (AppState.shared.preview.isOpen ? AppState.shared.preview.slideoutWidth : 0)
+  }
 
   var minimumHeight: CGFloat {
     // Reserve space for 3 items
@@ -77,8 +84,8 @@ class Popup {
     NSEvent.removeMonitor(eventsMonitor)
   }
 
-  func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
-    AppState.shared.appDelegate?.panel.open(height: height, at: popupPosition)
+  func open(height: CGFloat) {
+    AppState.shared.appDelegate?.popover.open(height: height)
   }
 
   func reset() {
@@ -86,12 +93,18 @@ class Popup {
     KeyboardShortcuts.enable(.popup)
   }
 
+  func syncCycleStateIfNeeded() {
+    if state == .opening && NSEvent.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask) {
+      state = .toggle
+    }
+  }
+
   func close() {
-    AppState.shared.appDelegate?.panel.close()  // close() calls reset
+    AppState.shared.appDelegate?.popover.close()  // close() calls reset
   }
 
   func isClosed() -> Bool {
-    AppState.shared.appDelegate?.panel.isPresented != true
+    AppState.shared.appDelegate?.popover.isPresented != true
   }
 
   func preferredHeight(for newHeight: CGFloat) -> CGFloat {
@@ -99,13 +112,13 @@ class Popup {
 
     var minHeight = self.minimumHeight
     // If the preview is non-empty make sure the window accomodates for it to be visible.
-    if AppState.shared.preview.state.isOpen && AppState.shared.navigator.leadSelection != nil {
+    if AppState.shared.preview.isOpen && AppState.shared.navigator.leadSelection != nil {
       minHeight = max(minHeight, Self.minimumPreviewHeight)
     }
     minHeight = max(headerHeight + Self.verticalPadding, minHeight)
 
     height = max(height, minHeight)
-    height = min(height, Defaults[.windowSize].height)
+    height = min(height, Self.maxHeight)
     return height
   }
 
@@ -115,7 +128,9 @@ class Popup {
 
   func resize(height: CGFloat) {
     self.height = suitableHeight(for: height)
-    AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
+    AppState.shared.appDelegate?.popover.updateSize(
+      NSSize(width: currentWidth, height: preferredHeight(for: self.height))
+    )
     needsResize = false
   }
 

@@ -43,7 +43,6 @@ struct ToolbarButton<Label: View>: View {
     }
     .buttonStyle(.plain)
     .frame(height: 23)
-    .excludeFromWindowMovableByBackground()
   }
 
   func shortcutKeyHelp(

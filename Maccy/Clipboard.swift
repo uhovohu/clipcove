@@ -120,9 +120,22 @@ class Clipboard {
   }
 
   // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
+  @MainActor
   func paste() {
     Accessibility.check()
 
+    // Closing the popover hands focus back to the previous app asynchronously;
+    // wait (up to ~250 ms) until it has it so ⌘V lands there.
+    Task { @MainActor in
+      for _ in 0..<25 where NSApp.isActive {
+        try? await Task.sleep(for: .milliseconds(10))
+      }
+      try? await Task.sleep(for: .milliseconds(30))
+      postPasteEvent()
+    }
+  }
+
+  private func postPasteEvent() {
     // Add flag that left/right modifier key has been pressed.
     // See https://github.com/TermiT/Flycut/pull/18 for details.
     let cmdFlag = CGEventFlags(rawValue: UInt64(KeyChord.pasteKeyModifiers.rawValue) | 0x000008)

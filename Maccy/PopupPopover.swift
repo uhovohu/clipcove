@@ -1,0 +1,179 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+class PopupPopover<Content: View>: NSObject, NSPopoverDelegate {
+  private let popover: NSPopover
+  private let hostingController: NSHostingController<Content>
+  private weak var statusBarButton: NSStatusBarButton?
+  private let onClose: () -> Void
+
+  private var previousApplication: NSRunningApplication?
+  private var isClosingProgrammatically = false
+
+  var isPresented: Bool {
+    popover.isShown
+  }
+
+  var window: NSWindow? {
+    popover.contentViewController?.view.window
+  }
+
+  init(
+    statusBarButton: NSStatusBarButton?,
+    onClose: @escaping () -> Void,
+    view: () -> Content
+  ) {
+    self.statusBarButton = statusBarButton
+    self.onClose = onClose
+    self.hostingController = NSHostingController(rootView: view())
+    self.hostingController.sizingOptions = []
+
+    self.popover = NSPopover()
+    self.popover.behavior = .transient
+    self.popover.contentViewController = self.hostingController
+
+    super.init()
+    self.popover.delegate = self
+  }
+
+  func toggle(height: CGFloat) {
+    if isPresented {
+      close()
+    } else {
+      open(height: height)
+    }
+  }
+
+  func open(height: CGFloat) {
+    guard let statusBarButton, !isPresented else { return }
+
+    let frontmost = NSWorkspace.shared.frontmostApplication
+    if frontmost != NSRunningApplication.current {
+      previousApplication = frontmost
+    } else {
+      previousApplication = nil
+    }
+
+    let appState = AppState.shared
+    appState.preview.placement = appState.preview.computePlacement(anchorButton: statusBarButton)
+
+    let targetHeight = appState.popup.preferredHeight(for: height)
+    popover.contentSize = NSSize(width: appState.popup.currentWidth, height: targetHeight)
+    appState.popup.needsResize = true
+
+    if NSApp.isHidden {
+      NSApp.unhideWithoutActivation()
+    }
+
+    popover.show(relativeTo: statusBarButton.bounds, of: statusBarButton, preferredEdge: .minY)
+    NSApp.activate(ignoringOtherApps: true)
+    window?.makeKey()
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.isPresented else { return }
+      self.statusBarButton?.isHighlighted = true
+    }
+  }
+
+  func updateSize(_ size: NSSize) {
+    guard popover.contentSize != size else { return }
+    popover.contentSize = size
+  }
+
+  func close() {
+    guard isPresented else { return }
+
+    isClosingProgrammatically = true
+    popover.close()
+    isClosingProgrammatically = false
+    restoreFocus()
+  }
+
+  func popoverShouldClose(_ popover: NSPopover) -> Bool {
+    guard NSApp.alertWindow == nil && !AppState.shared.suppressPopupAutoClose else {
+      return false
+    }
+
+    // Let statusBarButton's action toggle/close so clicking the icon while open
+    // does not close on mouseDown and immediately reopen on mouseUp.
+    if isClickOnStatusBarButton() {
+      return false
+    }
+
+    return true
+  }
+
+  func popoverWillShow(_ notification: Notification) {
+    AppState.shared.popup.isPresented = true
+  }
+
+  func popoverDidShow(_ notification: Notification) {
+    window?.makeKey()
+    AppState.shared.popup.syncCycleStateIfNeeded()
+  }
+
+  func popoverWillClose(_ notification: Notification) {
+    let appState = AppState.shared
+    appState.popup.isPresented = false
+    appState.preview.isOpen = false
+    appState.preview.disableAutoOpen()
+    appState.isEditingItem = false
+    appState.navigator.isDragAndDropInProgress = false
+    appState.navigator.isManualMultiSelect = false
+    if !appState.history.searchQuery.isEmpty {
+      appState.history.searchQuery = ""
+    }
+    statusBarButton?.isHighlighted = false
+    onClose()
+
+    if !isClosingProgrammatically {
+      let closedByEscape = NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.keyCode == 53
+      if closedByEscape {
+        restoreFocus()
+      } else {
+        previousApplication = nil
+      }
+    }
+  }
+
+  private func restoreFocus() {
+    let targetApp = previousApplication
+    previousApplication = nil
+
+    guard NSApp.isActive else { return }
+
+    if let targetApp, !targetApp.isTerminated {
+      NSApp.yieldActivation(to: targetApp)
+      if targetApp.activate() {
+        return
+      }
+    }
+
+    if !hasOtherVisibleWindows {
+      NSApp.hide(nil)
+    }
+  }
+
+  private var hasOtherVisibleWindows: Bool {
+    let popoverWindow = window
+    return NSApp.windows.contains { candidate in
+      candidate !== popoverWindow
+        && candidate.isVisible
+        && candidate.level == .normal
+    }
+  }
+
+  private func isClickOnStatusBarButton() -> Bool {
+    let isLeftMouseDown = NSApp.currentEvent?.type == .leftMouseDown
+      || (NSEvent.pressedMouseButtons & 1) != 0
+    guard isLeftMouseDown,
+          let button = statusBarButton,
+          let buttonWindow = button.window else {
+      return false
+    }
+
+    let buttonFrameInScreen = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
+    return buttonFrameInScreen.contains(NSEvent.mouseLocation)
+  }
+}

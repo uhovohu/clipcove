@@ -64,7 +64,6 @@ struct PinsView: View {
         }
       }
     }
-    .excludeFromWindowMovableByBackground()
   }
 
   func move(from source: IndexSet, to destination: Int) {

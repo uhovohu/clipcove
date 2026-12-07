@@ -4,22 +4,16 @@ import Defaults
 import Settings
 
 struct AppearanceSettingsPane: View {
-  @Default(.popupPosition) private var popupAt
-  @Default(.popupScreen) private var popupScreen
   @Default(.pinTo) private var pinTo
   @Default(.imageMaxHeight) private var imageHeight
   @Default(.openPreviewAutomatically) private var openPreviewAutomatically
   @Default(.previewDelay) private var previewDelay
   @Default(.highlightMatch) private var highlightMatch
   @Default(.menuIcon) private var menuIcon
-  @Default(.showInStatusBar) private var showInStatusBar
   @Default(.showSearch) private var showSearch
   @Default(.searchVisibility) private var searchVisibility
   @Default(.showFooter) private var showFooter
-  @Default(.windowPosition) private var windowPosition
   @Default(.showApplicationIcons) private var showApplicationIcons
-
-  @State private var screens = NSScreen.screens
 
   private let imageHeightFormatter: NumberFormatter = {
     let formatter = NumberFormatter()
@@ -51,36 +45,6 @@ struct AppearanceSettingsPane: View {
 
   var body: some View {
     Settings.Container(contentWidth: 650) {
-      Settings.Section(label: { Text("PopupAt", tableName: "AppearanceSettings") }) {
-        HStack {
-          Picker("", selection: $popupAt) {
-            ForEach(PopupPosition.allCases) { position in
-              if position == .center || position == .lastPosition, screens.count > 1 {
-                screenPicker(for: position)
-              } else {
-                Text(position.description)
-              }
-            }
-          }
-          .labelsHidden()
-          .frame(width: 141, alignment: .leading)
-          .help(Text("PopupAtTooltip", tableName: "AppearanceSettings"))
-          .accessibilityLabel(Text("PopupAt", tableName: "AppearanceSettings"))
-
-          if popupAt == .lastPosition {
-            Button {
-              _windowPosition.reset()
-            } label: {
-              Image(systemName: "arrow.uturn.backward.circle.fill")
-                .imageScale(.large)
-            }
-            .buttonStyle(.borderless)
-            .help(Text("PopupAtLastLocationReset", tableName: "AppearanceSettings"))
-            .disabled(windowPosition == _windowPosition.defaultValue)
-          }
-        }
-      }
-
       Settings.Section(label: { Text("PinTo", tableName: "AppearanceSettings") }) {
         Picker("", selection: $pinTo) {
           ForEach(PinsPosition.allCases) { position in
@@ -146,9 +110,7 @@ struct AppearanceSettingsPane: View {
         .help(Text("ShowSpecialSymbolsTooltip", tableName: "AppearanceSettings"))
 
         HStack {
-          Defaults.Toggle(key: .showInStatusBar) {
-            Text("ShowMenuIcon", tableName: "AppearanceSettings")
-          }
+          Text("PopupAtMenuBarIcon", tableName: "AppearanceSettings")
 
           Picker("", selection: $menuIcon) {
             ForEach(MenuIcon.allCases) { icon in
@@ -157,9 +119,8 @@ struct AppearanceSettingsPane: View {
           }
           .labelsHidden()
           .scaledToFit()
-          .disabled(!showInStatusBar)
           .controlSize(.small)
-          .accessibilityLabel(Text("ShowMenuIcon", tableName: "AppearanceSettings"))
+          .accessibilityLabel(Text("PopupAtMenuBarIcon", tableName: "AppearanceSettings"))
         }
 
         Defaults.Toggle(key: .showRecentCopyInMenuBar) {
@@ -204,44 +165,6 @@ struct AppearanceSettingsPane: View {
           .controlSize(.small)
           .foregroundStyle(.gray)
       }
-    }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
-      screens = NSScreen.screens
-    }
-  }
-
-  @ViewBuilder
-  private func screenPicker(for position: PopupPosition) -> some View {
-    let screenBinding: Binding<Int> = Binding {
-      return popupScreen
-    } set: {
-      popupScreen = $0
-      popupAt = position
-    }
-
-    Picker(selection: screenBinding) {
-      Text(labelForScreen(index: 0))
-        .tag(0)
-
-      ForEach(screens.indices, id: \.self) { index in
-        Text(labelForScreen(index: index + 1))
-          .tag(index + 1)
-      }
-    } label: {
-      if popupAt == position {
-        Text("\(position.description) (\(labelForScreen(index: popupScreen)))")
-      } else {
-        Text(position.description)
-      }
-    }
-  }
-
-  private func labelForScreen(index screenIndex: Int) -> String {
-    switch screenIndex {
-    case 0:
-      return String(localized: "ActiveScreen", table: "AppearanceSettings")
-    case _:
-      return screens[screenIndex - 1].localizedName
     }
   }
 }
