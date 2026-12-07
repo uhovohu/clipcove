@@ -52,7 +52,7 @@ class Popup {
   ]
 
   enum FilterPanel {
-    static let width: CGFloat = 480
+    static let width: CGFloat = 412
     static let horizontalPadding: CGFloat = 16
     static let topPadding: CGFloat = 14
     static let bottomPadding: CGFloat = 16

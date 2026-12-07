@@ -20,7 +20,9 @@
 "category_link" = "Links";
 "status_menu_settings" = "Settings…";
 "status_menu_pause" = "Pause Recording";
-"status_menu_clear" = "Clear History…";
+"status_menu_cleanup" = "Clean Up";
+"status_menu_cleanup_custom_range" = "Custom Range…";
+"status_menu_cleanup_all_history" = "All History…";
 "status_menu_about" = "About Nook";
 "status_menu_quit" = "Quit Nook";
 "filter_tooltip" = "Filter";
@@ -45,3 +47,10 @@
 "multi_select_tooltip" = "Select multiple";
 "multi_select_copy_tooltip" = "Copy selected";
 "notification_copied" = "Copied";
+"cleanup_range_title" = "Clean Up a Date Range";
+"cleanup_range_from" = "From";
+"cleanup_range_to" = "To";
+"cleanup_range_keep_pinned" = "Keep pinned items";
+"cleanup_range_hint" = "%d items in this range will be deleted. This can’t be undone.";
+"cleanup_range_confirm" = "Clean Up";
+"cleanup_range_cancel" = "Cancel";

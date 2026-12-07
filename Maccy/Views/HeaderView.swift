@@ -117,6 +117,7 @@ final class FilterPopoverController: NSObject, NSPopoverDelegate {
 private struct FilterChipButton<LeadingIcon: View>: View {
   let title: Text
   let isSelected: Bool
+  var minimumScaleFactor: CGFloat = 0.75
   let action: () -> Void
   @ViewBuilder let leadingIcon: () -> LeadingIcon
 
@@ -130,11 +131,12 @@ private struct FilterChipButton<LeadingIcon: View>: View {
           .font(.system(size: Popup.FilterPanel.chipFontSize, weight: .regular))
           .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.9))
           .lineLimit(1)
+          .allowsTightening(true)
+          .minimumScaleFactor(minimumScaleFactor)
           .truncationMode(.tail)
-        Spacer(minLength: 0)
       }
       .padding(.horizontal, Popup.FilterPanel.chipHorizontalPadding)
-      .frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity, alignment: .leading)
       .frame(height: Popup.FilterPanel.chipHeight)
       .background(
         Capsule()
@@ -184,13 +186,6 @@ private struct FilterPopoverView: View {
     }
   }
 
-  private var threeColumns: [GridItem] {
-    Array(
-      repeating: GridItem(.flexible(), spacing: Popup.FilterPanel.gridSpacing),
-      count: 3
-    )
-  }
-
   private var fourColumns: [GridItem] {
     Array(
       repeating: GridItem(.flexible(), spacing: Popup.FilterPanel.gridSpacing),
@@ -233,12 +228,13 @@ private struct FilterPopoverView: View {
     VStack(alignment: .leading, spacing: Popup.FilterPanel.sectionTitleSpacing) {
       sectionTitle("filter_section_type")
 
-      LazyVGrid(columns: threeColumns, spacing: Popup.FilterPanel.gridSpacing) {
+      LazyVGrid(columns: fourColumns, spacing: Popup.FilterPanel.gridSpacing) {
         ForEach(HistoryFilterType.allCases) { type in
           let isSelected = appState.history.filter.type == type
           FilterChipButton(
             title: Text(type.titleKey),
-            isSelected: isSelected
+            isSelected: isSelected,
+            minimumScaleFactor: 0.6
           ) {
             appState.history.filter.type = isSelected ? nil : type
           } leadingIcon: {
@@ -263,14 +259,14 @@ private struct FilterPopoverView: View {
   }
 
   private func sourceAppsGridHeight(count: Int) -> CGFloat {
-    let rowCount = (count + 2) / 3
+    let rowCount = (count + 3) / 4
     guard rowCount > 0 else { return 0 }
     return CGFloat(rowCount) * Popup.FilterPanel.chipHeight
       + CGFloat(rowCount - 1) * Popup.FilterPanel.gridSpacing
   }
 
   private func sourceAppsGrid(apps: [HistorySourceApp]) -> some View {
-    LazyVGrid(columns: threeColumns, spacing: Popup.FilterPanel.gridSpacing) {
+    LazyVGrid(columns: fourColumns, spacing: Popup.FilterPanel.gridSpacing) {
       ForEach(apps) { app in
         let isSelected = appState.history.filter.sourceAppID == app.id
         FilterChipButton(
@@ -320,7 +316,8 @@ private struct FilterPopoverView: View {
             let isSelected = appState.history.filter.date == .preset(preset)
             FilterChipButton(
               title: Text(preset.titleKey),
-              isSelected: isSelected
+              isSelected: isSelected,
+              minimumScaleFactor: 0.6
             ) {
               if isSelected {
                 appState.history.filter.date = nil

@@ -769,6 +769,91 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
 
+  private func dateRangeBounds(
+    from startDate: Date,
+    to endDate: Date,
+    calendar: Calendar = .current
+  ) -> (lower: Date, upperExclusive: Date)? {
+    let lower = calendar.startOfDay(for: startDate)
+    let upperDayStart = calendar.startOfDay(for: endDate)
+    guard lower <= upperDayStart,
+          let upperExclusive = calendar.date(byAdding: .day, value: 1, to: upperDayStart) else {
+      return nil
+    }
+    return (lower, upperExclusive)
+  }
+
+  @MainActor
+  func countItems(from startDate: Date, to endDate: Date, keepPinned: Bool) -> Int {
+    guard let bounds = dateRangeBounds(from: startDate, to: endDate) else {
+      return 0
+    }
+
+    let matches: (HistoryItemDecorator) -> Bool = { decorator in
+      let date = decorator.item.lastCopiedAt
+      return date >= bounds.lower && date < bounds.upperExclusive
+    }
+
+    let unpinnedCount = allUnpinnedItems.reduce(0) { $0 + (matches($1) ? 1 : 0) }
+    if keepPinned {
+      return unpinnedCount
+    }
+    return unpinnedCount + allPinnedItems.reduce(0) { $0 + (matches($1) ? 1 : 0) }
+  }
+
+  @discardableResult
+  @MainActor
+  func deleteItems(from startDate: Date, to endDate: Date, keepPinned: Bool) -> Bool {
+    guard let bounds = dateRangeBounds(from: startDate, to: endDate) else {
+      return true
+    }
+
+    let matches: (HistoryItemDecorator) -> Bool = { decorator in
+      let date = decorator.item.lastCopiedAt
+      return date >= bounds.lower && date < bounds.upperExclusive
+    }
+
+    let pinnedTargets = keepPinned ? [] : allPinnedItems.filter(matches)
+    let unpinnedTargets = allUnpinnedItems.filter(matches)
+    guard !pinnedTargets.isEmpty || !unpinnedTargets.isEmpty else {
+      return true
+    }
+
+    let pinnedSnapshots = pinnedTargets.map { ($0, $0.item.pin) }
+    let allTargets = pinnedTargets + unpinnedTargets
+
+    do {
+      try withLogging("Removing history items in date range") {
+        let context = Storage.shared.context
+        for target in allTargets {
+          deleteFromStorage(target.item)
+        }
+        context.processPendingChanges()
+        try context.save()
+      }
+    } catch {
+      logger.error("Failed to delete history items in date range: \(String(reflecting: error))")
+      reloadAfterStorageFailure()
+      return false
+    }
+
+    let removedIDs = Set(allTargets.map(\.id))
+    allTargets.forEach(cleanup)
+    for (pinnedTarget, pin) in pinnedSnapshots {
+      pinManager.remove(pinnedTarget, pin: pin)
+    }
+    allUnpinnedItems.removeAll { removedIDs.contains($0.id) }
+    filteredPinnedItems.removeAll { removedIDs.contains($0.id) }
+    filteredUnpinnedItems.removeAll { removedIDs.contains($0.id) }
+    pruneSessionLog(keeping: storedItemIDs())
+    updateShortcuts()
+    reconcileActiveTargets()
+    Task {
+      AppState.shared.popup.needsResize = true
+    }
+    return true
+  }
+
   @discardableResult
   @MainActor
   func delete(_ item: HistoryItemDecorator?) -> Bool {

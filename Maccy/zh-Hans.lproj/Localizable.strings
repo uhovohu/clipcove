@@ -20,7 +20,9 @@
 "category_link" = "链接";
 "status_menu_settings" = "设置…";
 "status_menu_pause" = "暂停记录";
-"status_menu_clear" = "清空历史记录…";
+"status_menu_cleanup" = "清理";
+"status_menu_cleanup_custom_range" = "自定义日期…";
+"status_menu_cleanup_all_history" = "全部历史…";
 "status_menu_about" = "关于 Nook";
 "status_menu_quit" = "退出 Nook";
 "filter_tooltip" = "筛选";
@@ -45,3 +47,10 @@
 "multi_select_tooltip" = "多选";
 "multi_select_copy_tooltip" = "合并复制";
 "notification_copied" = "已复制";
+"cleanup_range_title" = "清理一段时间的历史";
+"cleanup_range_from" = "从";
+"cleanup_range_to" = "到";
+"cleanup_range_keep_pinned" = "保留收藏的条目";
+"cleanup_range_hint" = "这段时间里共 %d 条，删除后不能恢复。";
+"cleanup_range_confirm" = "清理";
+"cleanup_range_cancel" = "取消";

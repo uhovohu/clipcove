@@ -154,6 +154,50 @@ class AppState: Sendable {
   }
 
   @MainActor
+  func cleanUpHistoryInDateRange() {
+    let frontmost = NSWorkspace.shared.frontmostApplication
+    let previousApp = (frontmost != NSRunningApplication.current) ? frontmost : nil
+
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = NSLocalizedString("cleanup_range_title", comment: "")
+    let confirmButton = alert.addButton(withTitle: NSLocalizedString("cleanup_range_confirm", comment: ""))
+    confirmButton.hasDestructiveAction = true
+    alert.addButton(withTitle: NSLocalizedString("cleanup_range_cancel", comment: ""))
+
+    let accessory = DateRangeCleanupAccessory(confirmButton: confirmButton) { [weak self] from, to, keepPinned in
+      self?.history.countItems(from: from, to: to, keepPinned: keepPinned) ?? 0
+    }
+    alert.accessoryView = accessory.view
+
+    NSApp.activate(ignoringOtherApps: true)
+    let response = alert.runModal()
+    if response == .alertFirstButtonReturn {
+      history.deleteItems(
+        from: accessory.fromDate,
+        to: accessory.toDate,
+        keepPinned: accessory.keepPinned
+      )
+    }
+
+    if appDelegate?.popover.previousApplication == nil {
+      DispatchQueue.main.async {
+        guard NSApp.isActive,
+              !NSApp.windows.contains(where: { $0.isVisible && $0.level == .normal }) else {
+          return
+        }
+        if let previousApp, !previousApp.isTerminated {
+          NSApp.yieldActivation(to: previousApp)
+          if previousApp.activate() {
+            return
+          }
+        }
+        NSApp.hide(nil)
+      }
+    }
+  }
+
+  @MainActor
   func togglePin() {
     guard let item = navigator.leadHistoryItem else { return }
     withTransaction(Transaction()) {
@@ -242,5 +286,118 @@ class AppState: Sendable {
 
   func quit() {
     NSApp.terminate(self)
+  }
+}
+
+@MainActor
+private final class DateRangeCleanupAccessory: NSObject {
+  private static let contentWidth: CGFloat = 290
+
+  let view: NSView
+
+  private let fromPicker: NSDatePicker
+  private let toPicker: NSDatePicker
+  private let keepPinnedCheckbox: NSButton
+  private let hintLabel: NSTextField
+  private weak var confirmButton: NSButton?
+  private let countProvider: (Date, Date, Bool) -> Int
+
+  var fromDate: Date { fromPicker.dateValue }
+  var toDate: Date { toPicker.dateValue }
+  var keepPinned: Bool { keepPinnedCheckbox.state == .on }
+
+  init(confirmButton: NSButton, countProvider: @escaping (Date, Date, Bool) -> Int) {
+    self.confirmButton = confirmButton
+    self.countProvider = countProvider
+
+    let today = Calendar.current.startOfDay(for: .now)
+    let defaultStart = Calendar.current.date(byAdding: .day, value: -30, to: today) ?? today
+
+    let fromLabel = NSTextField(labelWithString: NSLocalizedString("cleanup_range_from", comment: ""))
+    let toLabel = NSTextField(labelWithString: NSLocalizedString("cleanup_range_to", comment: ""))
+    fromLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 32).isActive = true
+
+    self.fromPicker = Self.makeDatePicker(initialDate: defaultStart)
+    self.toPicker = Self.makeDatePicker(initialDate: today)
+
+    let dateGrid = NSGridView(views: [
+      [fromLabel, fromPicker],
+      [toLabel, toPicker]
+    ])
+    dateGrid.rowSpacing = 8
+    dateGrid.columnSpacing = 10
+    dateGrid.yPlacement = .center
+    dateGrid.column(at: 0).xPlacement = .leading
+    dateGrid.column(at: 1).xPlacement = .leading
+
+    self.keepPinnedCheckbox = NSButton(
+      checkboxWithTitle: NSLocalizedString("cleanup_range_keep_pinned", comment: ""),
+      target: nil,
+      action: nil
+    )
+    self.keepPinnedCheckbox.state = .on
+
+    self.hintLabel = NSTextField(wrappingLabelWithString: "")
+    self.hintLabel.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    self.hintLabel.textColor = .secondaryLabelColor
+    self.hintLabel.maximumNumberOfLines = 0
+    self.hintLabel.preferredMaxLayoutWidth = Self.contentWidth
+
+    let stack = NSStackView(views: [dateGrid, keepPinnedCheckbox, hintLabel])
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = 12
+    stack.setCustomSpacing(6, after: keepPinnedCheckbox)
+    stack.translatesAutoresizingMaskIntoConstraints = false
+
+    let container = NSView(frame: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 120))
+    container.addSubview(stack)
+    NSLayoutConstraint.activate([
+      stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
+      stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      stack.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+    ])
+
+    self.view = container
+    super.init()
+
+    fromPicker.target = self
+    fromPicker.action = #selector(selectionDidChange)
+    toPicker.target = self
+    toPicker.action = #selector(selectionDidChange)
+    keepPinnedCheckbox.target = self
+    keepPinnedCheckbox.action = #selector(selectionDidChange)
+
+    refresh()
+    container.layoutSubtreeIfNeeded()
+    let fittingHeight = ceil(container.fittingSize.height)
+    container.frame = NSRect(x: 0, y: 0, width: Self.contentWidth, height: fittingHeight)
+    container.layoutSubtreeIfNeeded()
+  }
+
+  private static func makeDatePicker(initialDate: Date) -> NSDatePicker {
+    let picker = NSDatePicker()
+    picker.datePickerStyle = .textFieldAndStepper
+    picker.datePickerMode = .single
+    picker.datePickerElements = .yearMonthDay
+    picker.calendar = Calendar.current
+    picker.timeZone = TimeZone.current
+    picker.dateValue = initialDate
+    picker.isContinuous = true
+    return picker
+  }
+
+  @objc private func selectionDidChange() {
+    refresh()
+  }
+
+  private func refresh() {
+    let count = countProvider(fromDate, toDate, keepPinned)
+    hintLabel.stringValue = String.localizedStringWithFormat(
+      NSLocalizedString("cleanup_range_hint", comment: ""),
+      count
+    )
+    confirmButton?.isEnabled = count > 0
   }
 }

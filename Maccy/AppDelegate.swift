@@ -42,13 +42,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pauseItem.target = self
     menu.addItem(pauseItem)
 
-    let clearItem = NSMenuItem(
-      title: NSLocalizedString("status_menu_clear", comment: ""),
+    menu.addItem(.separator())
+
+    let cleanUpItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_cleanup", comment: ""),
+      action: nil,
+      keyEquivalent: ""
+    )
+    let cleanUpMenu = NSMenu()
+
+    let customRangeItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_cleanup_custom_range", comment: ""),
+      action: #selector(cleanUpCustomRangeFromMenu),
+      keyEquivalent: ""
+    )
+    customRangeItem.target = self
+    cleanUpMenu.addItem(customRangeItem)
+
+    cleanUpMenu.addItem(.separator())
+
+    let allHistoryItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_cleanup_all_history", comment: ""),
       action: #selector(clearHistoryFromMenu),
       keyEquivalent: ""
     )
-    clearItem.target = self
-    menu.addItem(clearItem)
+    allHistoryItem.target = self
+    cleanUpMenu.addItem(allHistoryItem)
+
+    cleanUpItem.submenu = cleanUpMenu
+    menu.addItem(cleanUpItem)
 
     menu.addItem(.separator())
 
@@ -222,6 +244,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc
   private func togglePauseFromMenu() {
     Clipboard.RecordingState.togglePause()
+  }
+
+  @objc
+  private func cleanUpCustomRangeFromMenu() {
+    AppState.shared.cleanUpHistoryInDateRange()
   }
 
   @objc
