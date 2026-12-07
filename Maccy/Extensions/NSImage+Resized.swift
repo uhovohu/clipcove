@@ -1,7 +1,7 @@
 import AppKit.NSImage
 
 // Based on https://stackoverflow.com/questions/73062803/resizing-nsimage-keeping-aspect-ratio-reducing-the-image-size-while-trying-to-sc.
-extension NSImage {
+nonisolated extension NSImage {
   /// Returns the pixel dimensions of the image.
   /// On Retina displays, this differs from `size` which returns logical points.
   var pixelSize: NSSize {

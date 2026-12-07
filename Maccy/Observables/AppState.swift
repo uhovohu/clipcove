@@ -104,9 +104,7 @@ class AppState: Sendable {
 
   @MainActor
   func commitMultiSelect() {
-    let texts = checkedIDs.compactMap { id in
-      history.storedItem(withID: id)?.multiSelectPlainText
-    }
+    let texts = history.multiSelectPlainText(forIDs: checkedIDs)
     guard !texts.isEmpty else {
       exitMultiSelect()
       return

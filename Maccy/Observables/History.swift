@@ -10,7 +10,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.Serializable {
+nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.Serializable, Sendable {
   case all
   case pinned
   case text
@@ -47,6 +47,36 @@ nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.S
   }
   var titleKey: LocalizedStringKey { LocalizedStringKey(titleLocalizationKey) }
 
+  func matches(_ entry: HistoryIndexEntry) -> Bool {
+    switch self {
+    case .all:
+      return true
+    case .pinned:
+      return entry.isPinnedItem
+    case .image:
+      return entry.flags.contains(.hasImage)
+    case .file:
+      return !entry.flags.contains(.hasImage) && entry.flags.contains(.hasFile)
+    case .link:
+      return entry.flags.contains(.isLink)
+    case .text:
+      return !entry.flags.contains(.hasImage)
+        && !entry.flags.contains(.hasFile)
+        && !entry.flags.contains(.isLink)
+        && entry.flags.contains(.hasText)
+    case .video:
+      return entry.flags.contains(.hasVideoFile)
+    case .audio:
+      return entry.flags.contains(.hasAudioFile)
+    case .document:
+      return entry.flags.contains(.hasDocumentFile)
+    case .archive:
+      return entry.flags.contains(.hasArchiveFile)
+    case .application:
+      return entry.flags.contains(.hasApplicationFile)
+    }
+  }
+
   @MainActor
   func matches(_ decorator: HistoryItemDecorator) -> Bool {
     let item = decorator.item
@@ -77,7 +107,7 @@ nonisolated enum HistoryCategory: String, CaseIterable, Identifiable, Defaults.S
   }
 }
 
-enum HistoryFilterType: String, CaseIterable, Identifiable {
+nonisolated enum HistoryFilterType: String, CaseIterable, Identifiable, Sendable {
   case text
   case image
   case file
@@ -115,28 +145,30 @@ enum HistoryFilterType: String, CaseIterable, Identifiable {
     }
   }
 
-  private static let videoTypes: [UTType] = [.movie, .video]
-  private static let audioTypes: [UTType] = [.audio]
-  private static let documentTypes: [UTType] = [
-    .pdf,
-    .presentation,
-    .spreadsheet,
-    .text,
-    .rtf,
-    .rtfd,
-    .epub,
-    UTType("com.microsoft.word.doc"),
-    UTType("org.openxmlformats.wordprocessingml.document"),
-    UTType("com.apple.iwork.pages.pages"),
-    UTType("com.apple.iwork.pages.sffpages"),
-    UTType("org.oasis-open.opendocument.text")
-  ].compactMap { $0 }
-  private static let archiveTypes: [UTType] = [
-    .archive,
-    UTType("com.rarlab.rar-archive")
-  ].compactMap { $0 }
-  private static let applicationTypes: [UTType] = [.application, .applicationBundle]
+  func matches(_ entry: HistoryIndexEntry) -> Bool {
+    switch self {
+    case .text:
+      return !entry.flags.contains(.hasImage)
+        && !entry.flags.contains(.hasFile)
+        && entry.flags.contains(.hasText)
+    case .image:
+      return entry.flags.contains(.hasImage)
+    case .file:
+      return entry.flags.contains(.hasFile)
+    case .video:
+      return entry.flags.contains(.hasVideoFile)
+    case .audio:
+      return entry.flags.contains(.hasAudioFile)
+    case .document:
+      return entry.flags.contains(.hasDocumentFile)
+    case .archive:
+      return entry.flags.contains(.hasArchiveFile)
+    case .application:
+      return entry.flags.contains(.hasApplicationFile)
+    }
+  }
 
+  @MainActor
   func matches(_ decorator: HistoryItemDecorator) -> Bool {
     let item = decorator.item
     switch self {
@@ -147,41 +179,20 @@ enum HistoryFilterType: String, CaseIterable, Identifiable {
     case .file:
       return !item.fileURLs.isEmpty
     case .video:
-      return matchesAnyFileURL(item.fileURLs) { type, _ in
-        Self.videoTypes.contains { type.conforms(to: $0) }
-      }
+      return HistoryItemKindFlags.fileFlags(for: item.fileURLs).contains(.hasVideoFile)
     case .audio:
-      return matchesAnyFileURL(item.fileURLs) { type, _ in
-        Self.audioTypes.contains { type.conforms(to: $0) }
-      }
+      return HistoryItemKindFlags.fileFlags(for: item.fileURLs).contains(.hasAudioFile)
     case .document:
-      return matchesAnyFileURL(item.fileURLs) { type, _ in
-        !type.conforms(to: .image) && Self.documentTypes.contains { type.conforms(to: $0) }
-      }
+      return HistoryItemKindFlags.fileFlags(for: item.fileURLs).contains(.hasDocumentFile)
     case .archive:
-      return matchesAnyFileURL(item.fileURLs) { type, ext in
-        ext == "rar" || Self.archiveTypes.contains { type.conforms(to: $0) }
-      }
+      return HistoryItemKindFlags.fileFlags(for: item.fileURLs).contains(.hasArchiveFile)
     case .application:
-      return matchesAnyFileURL(item.fileURLs) { type, _ in
-        Self.applicationTypes.contains { type.conforms(to: $0) }
-      }
-    }
-  }
-
-  private func matchesAnyFileURL(_ urls: [URL], predicate: (UTType, String) -> Bool) -> Bool {
-    guard !urls.isEmpty else { return false }
-    return urls.contains { url in
-      let ext = url.pathExtension.lowercased()
-      let resolvedType = (!ext.isEmpty ? UTType(filenameExtension: ext) : nil)
-        ?? (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)
-      guard let resolvedType else { return false }
-      return predicate(resolvedType, ext)
+      return HistoryItemKindFlags.fileFlags(for: item.fileURLs).contains(.hasApplicationFile)
     }
   }
 }
 
-enum HistoryDatePreset: String, CaseIterable, Identifiable {
+nonisolated enum HistoryDatePreset: String, CaseIterable, Identifiable, Sendable {
   case today
   case yesterday
   case thisWeek
@@ -208,7 +219,7 @@ enum HistoryDatePreset: String, CaseIterable, Identifiable {
   }
 }
 
-enum HistoryDateFilter: Equatable {
+nonisolated enum HistoryDateFilter: Equatable, Sendable {
   case preset(HistoryDatePreset)
   case custom(start: Date, end: Date)
 
@@ -243,7 +254,7 @@ enum HistoryDateFilter: Equatable {
 }
 
 struct HistorySourceApp: Identifiable, Equatable {
-  static let universalClipboardID = "__universal_clipboard__"
+  nonisolated static let universalClipboardID = "__universal_clipboard__"
 
   let id: String
   let name: String
@@ -261,7 +272,7 @@ struct HistorySourceApp: Identifiable, Equatable {
   }
 }
 
-struct HistoryFilter: Equatable {
+nonisolated struct HistoryFilter: Equatable, Sendable {
   var type: HistoryFilterType?
   var sourceAppID: String?
   var date: HistoryDateFilter?
@@ -270,6 +281,20 @@ struct HistoryFilter: Equatable {
     type == nil && sourceAppID == nil && date == nil
   }
 
+  func matches(_ entry: HistoryIndexEntry, now: Date = .now) -> Bool {
+    if let type, !type.matches(entry) {
+      return false
+    }
+    if let sourceAppID, entry.sourceAppID != sourceAppID {
+      return false
+    }
+    if let date, !date.matches(entry.lastCopiedAt, now: now) {
+      return false
+    }
+    return true
+  }
+
+  @MainActor
   func matches(_ decorator: HistoryItemDecorator, now: Date = .now) -> Bool {
     if let type, !type.matches(decorator) {
       return false
@@ -287,33 +312,97 @@ struct HistoryFilter: Equatable {
 @Observable
 class History: ItemsContainer { // swiftlint:disable:this type_body_length
   static let shared = History()
+  static let pageSize = 120
+  static let prefetchThreshold = 40
+  private static let windowShiftThreshold = 60
+  private static let fetchChunkSize = 200
+  private static let shortcutSlotCount = 9
+  private static let maxSessionLogEntries = 100
+
   let logger = Logger(label: "org.p0deje.Maccy")
 
   var items: ConcatenatedCollection<HistoryItemDecorator> {
     ConcatenatedCollection(pinnedItems, unpinnedItems)
   }
-  var pinnedItems: [HistoryItemDecorator] {
-    isFiltered ? filteredPinnedItems : allPinnedItems
-  }
+  private(set) var pinnedItems: [HistoryItemDecorator] = []
+  private(set) var unpinnedRowIDs: [UUID] = []
+  private(set) var windowRevision: UInt64 = 0
+
   var unpinnedItems: [HistoryItemDecorator] {
-    isFiltered ? filteredUnpinnedItems : allUnpinnedItems
+    _ = windowRevision
+    guard !unpinnedRowIDs.isEmpty else { return [] }
+    let start = max(0, min(materializedWindowStart, unpinnedRowIDs.count))
+    let end = max(start, min(materializedWindowEnd, unpinnedRowIDs.count))
+    guard start < end else { return [] }
+    return unpinnedRowIDs[start..<end].compactMap { materializedByID[$0] }
   }
+
   var availablePins: [String] { pinManager.availablePins }
 
   var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
-  var firstUnpinnedItem: HistoryItemDecorator? { unpinnedItems.first }
+  @MainActor
+  var firstUnpinnedItem: HistoryItemDecorator? {
+    guard let firstID = unpinnedRowIDs.first else { return nil }
+    return materializeItemIfStored(withID: firstID)
+  }
+
+  var listAnimationIDs: [UUID] {
+    pinnedItems.map(\.id) + unpinnedRowIDs
+  }
+
+  func rowDecorator(for id: UUID) -> HistoryItemDecorator? {
+    _ = windowRevision
+    return materializedByID[id]
+  }
+
+  func estimatedRowHeight(for id: UUID) -> CGFloat {
+    if let entry = entryByID[id] {
+      return entry.flags.contains(.hasImage) ? Popup.imageItemHeight : Popup.itemHeight
+    }
+    if let decorator = materializedByID[id] {
+      return decorator.hasImage ? Popup.imageItemHeight : Popup.itemHeight
+    }
+    return Popup.itemHeight
+  }
+
+  func estimatedScrollListHeight(
+    rowIDs: [UUID],
+    topPadding: CGFloat,
+    bottomPadding: CGFloat,
+    maxHeight: CGFloat
+  ) -> CGFloat {
+    var total = topPadding + bottomPadding
+    for id in rowIDs {
+      total += estimatedRowHeight(for: id)
+      if total >= maxHeight {
+        return total
+      }
+    }
+    return total
+  }
+
+  func estimatedPinnedHeight(maxHeight: CGFloat) -> CGFloat {
+    var total: CGFloat = 0
+    for item in pinnedItems {
+      total += item.hasImage ? Popup.imageItemHeight : Popup.itemHeight
+      if total >= maxHeight {
+        return total
+      }
+    }
+    return total
+  }
 
   var selectedCategory: HistoryCategory = .all {
     didSet {
       guard selectedCategory != oldValue else { return }
-      applyFilterChange()
+      scheduleQuery(logPerf: false)
     }
   }
 
   var filter = HistoryFilter() {
     didSet {
       guard filter != oldValue else { return }
-      applyFilterChange()
+      scheduleQuery(logPerf: false)
     }
   }
 
@@ -324,19 +413,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var availableSourceApps: [HistorySourceApp] {
     var seen = Set<String>()
     var apps: [HistorySourceApp] = []
-    for decorator in ConcatenatedCollection(allPinnedItems, allUnpinnedItems) {
-      guard let id = HistorySourceApp.identifier(for: decorator.item),
-            seen.insert(id).inserted,
-            let name = decorator.application else {
-        continue
-      }
-      apps.append(
-        HistorySourceApp(
-          id: id,
-          name: name,
-          applicationImage: decorator.applicationImage
-        )
-      )
+    for entry in allPinnedEntries {
+      appendSourceApp(from: entry, seen: &seen, apps: &apps)
+    }
+    for entry in allUnpinnedEntries {
+      appendSourceApp(from: entry, seen: &seen, apps: &apps)
     }
     return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
@@ -352,46 +433,147 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @ObservationIgnored
   private var appliedSearchQuery: String = ""
   @ObservationIgnored
+  private var appliedPinnedSearchMode: Search.Mode = .exact
+  @ObservationIgnored
+  private var appliedUnpinnedSearchMode: Search.Mode = .exact
+  @ObservationIgnored
   private var hasPendingSearchUpdate = false
+  @ObservationIgnored
+  private var queryVersion: UInt64 = 0
+  @ObservationIgnored
+  private var inFlightQueryVersion: UInt64?
 
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
       guard searchQuery != previousSearchQuery else { return }
       hasPendingSearchUpdate = true
       if searchQuery.isEmpty {
-        flushSearchIfNeeded()
+        scheduleQuery(logPerf: true)
         return
       }
       throttler.throttle { [weak self] in
-        self?.flushSearchIfNeeded()
+        self?.scheduleQuery(logPerf: true)
       }
     }
   }
 
   @MainActor
   func flushSearchIfNeeded() {
-    guard hasPendingSearchUpdate || appliedSearchQuery != searchQuery else { return }
+    guard hasPendingSearchUpdate
+            || appliedSearchQuery != searchQuery
+            || inFlightQueryVersion != nil else {
+      return
+    }
+
     throttler.cancel()
     hasPendingSearchUpdate = false
-    applyFilterChange()
+    queryVersion &+= 1
+    let version = queryVersion
+    queryEngine.updateLatestVersion(version)
+    inFlightQueryVersion = nil
+
+    let snapshot = makeQuerySnapshot(version: version, logPerf: true)
+    let result = queryEngine.execute(snapshot)
+    applyQueryResult(result)
   }
 
   func cancelPendingSearch() {
     throttler.cancel()
     hasPendingSearchUpdate = false
+    if inFlightQueryVersion != nil {
+      queryVersion &+= 1
+      queryEngine.updateLatestVersion(queryVersion)
+      inFlightQueryVersion = nil
+    }
   }
 
-  private func applyFilterChange() {
+  @MainActor
+  private func scheduleQuery(logPerf: Bool) {
     throttler.cancel()
     hasPendingSearchUpdate = false
-    appliedSearchQuery = searchQuery
-    updateFilteredItems()
+    queryVersion &+= 1
+    let version = queryVersion
+    inFlightQueryVersion = version
+
+    let snapshot = makeQuerySnapshot(version: version, logPerf: logPerf)
+    queryEngine.executeAsync(snapshot) { [weak self] result in
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          guard let self, result.version == self.queryVersion else { return }
+          self.inFlightQueryVersion = nil
+          self.applyQueryResult(result)
+        }
+      }
+    }
+  }
+
+  @MainActor
+  private func makeQuerySnapshot(version: UInt64, logPerf: Bool) -> HistoryQuerySnapshot {
+    HistoryQuerySnapshot(
+      version: version,
+      indexRevision: indexRevision,
+      query: searchQuery,
+      category: selectedCategory,
+      filter: filter,
+      searchMode: Defaults[.searchMode],
+      pinnedEntries: allPinnedEntries,
+      unpinnedEntries: allUnpinnedEntries,
+      highlightLimit: Self.pageSize,
+      now: .now,
+      startedAt: CFAbsoluteTimeGetCurrent(),
+      logPerf: logPerf
+    )
+  }
+
+  @MainActor
+  private func applyQueryResult(_ result: HistoryQueryResult) {
+    appliedSearchQuery = result.query
+    appliedPinnedSearchMode = result.pinnedEffectiveMode
+    appliedUnpinnedSearchMode = result.unpinnedEffectiveMode
+    matchedPinnedIDs = result.matchedPinnedIDs
+    matchedUnpinnedIDs = result.matchedUnpinnedIDs
+
+    let pageCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+    let pageUnpinnedIDs = Array(matchedUnpinnedIDs.prefix(pageCount))
+
+    let nextPinned = materializeDecorators(for: matchedPinnedIDs)
+    let nextUnpinned = materializeDecorators(for: pageUnpinnedIDs)
+
+    if result.query.isEmpty {
+      for item in nextPinned where item.attributedTitle != nil {
+        item.attributedTitle = nil
+      }
+      for item in nextUnpinned where item.attributedTitle != nil {
+        item.attributedTitle = nil
+      }
+    } else {
+      for item in nextPinned {
+        item.highlight(result.query, nsRanges: result.pinnedHighlightRanges[item.id] ?? [])
+      }
+      for item in nextUnpinned {
+        item.highlight(result.query, nsRanges: result.firstPageHighlightRanges[item.id] ?? [])
+      }
+    }
+
+    pinnedItems = nextPinned
+    unpinnedRowIDs = pageUnpinnedIDs
+    loadedUnpinnedCount = pageUnpinnedIDs.count
+    materializedWindowStart = 0
+    materializedWindowEnd = pageUnpinnedIDs.count
+    materializedWindowAnchor = 0
+    rebuildUnpinnedIndexLookup()
+
+    evictUnusedDecorators(keepingInWindow: Set(pageUnpinnedIDs))
+    windowRevision &+= 1
+
+    updateUnpinnedShortcuts()
     if !isFiltered {
       AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
     } else {
       AppState.shared.navigator.highlightFirst()
     }
     AppState.shared.popup.needsResize = true
+
   }
 
   var pressedShortcutItem: HistoryItemDecorator? {
@@ -411,19 +593,61 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     let key = Sauce.shared.key(for: Int(event.keyCode))
-    return items.first { $0.shortcuts.contains(where: { $0.key == key }) }
+    if let pinnedMatch = pinnedItems.first(where: { $0.shortcuts.contains(where: { $0.key == key }) }) {
+      return pinnedMatch
+    }
+    for id in unpinnedRowIDs.prefix(Self.shortcutSlotCount) {
+      if let decorator = materializedByID[id],
+         decorator.shortcuts.contains(where: { $0.key == key }) {
+        return decorator
+      }
+    }
+    return nil
   }
 
-  private let search = Search()
-  private let sorter = Sorter()
+  private let queryEngine = HistoryQueryEngine()
   private let throttler = Throttler(minimumDelay: 0.2)
   private let pinManager = PinManager()
-  private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
-  private var allUnpinnedItems: [HistoryItemDecorator] = []
-  private var filteredPinnedItems: [HistoryItemDecorator] = []
-  private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
-  private static let maxSessionLogEntries = 100
+  // Lightweight in-memory index of all history items (structs only, never SwiftData objects).
+  @ObservationIgnored
+  private var allPinnedEntries: [HistoryIndexEntry] = []
+  @ObservationIgnored
+  private var allUnpinnedEntries: [HistoryIndexEntry] = []
+  @ObservationIgnored
+  private var entryByID: [UUID: HistoryIndexEntry] = [:]
+  @ObservationIgnored
+  private var indexRevision: UInt64 = 0
+
+  // Full matched ID lists for the current query; unpinnedRowIDs holds the appended prefix
+  // and materializedByID holds only the sliding window around the current scroll anchor.
+  @ObservationIgnored
+  private var matchedPinnedIDs: [UUID] = []
+  @ObservationIgnored
+  private var matchedUnpinnedIDs: [UUID] = []
+  @ObservationIgnored
+  private var loadedUnpinnedCount: Int = 0
+  @ObservationIgnored
+  private var materializedWindowStart: Int = 0
+  @ObservationIgnored
+  private var materializedWindowEnd: Int = 0
+  @ObservationIgnored
+  private var materializedWindowAnchor: Int = 0
+  @ObservationIgnored
+  private var unpinnedIndexByID: [UUID: Int] = [:]
+
+  // Currently materialized decorators (all pinned + active sliding window + protected slots).
+  @ObservationIgnored
+  private var materializedByID: [UUID: HistoryItemDecorator] = [:]
+  @ObservationIgnored
+  private var closeCleanupTask: Task<Void, Never>?
+
+  @ObservationIgnored
+  private var isLoading = false
+  @ObservationIgnored
+  private var addedDuringLoadIDs: Set<UUID> = []
+  @ObservationIgnored
+  private var didToggleSpecialSymbols = false
 
   @ObservationIgnored
   private var sessionLog: [Int: UUID] = [:]
@@ -447,7 +671,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.sortBy, initial: false) {
-        try? await load()
+        resortForSortOrderChange()
       }
     }
 
@@ -484,6 +708,51 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     AppState.shared.popup.needsResize = true
   }
 
+  private func appendSourceApp(
+    from entry: HistoryIndexEntry,
+    seen: inout Set<String>,
+    apps: inout [HistorySourceApp]
+  ) {
+    guard let id = entry.sourceAppID,
+          seen.insert(id).inserted else {
+      return
+    }
+    let isUniversal = entry.flags.contains(.universalClipboard)
+    guard let name = ApplicationImageCache.shared.applicationName(
+      universalClipboard: isUniversal,
+      application: entry.application
+    ) else {
+      return
+    }
+    let image = ApplicationImageCache.shared.getImage(
+      universalClipboard: isUniversal,
+      application: entry.application
+    )
+    apps.append(HistorySourceApp(id: id, name: name, applicationImage: image))
+  }
+
+  @MainActor
+  private func normalizeStoredItemsIfNeeded() {
+    let missingIDDescriptor = FetchDescriptor<HistoryItem>(
+      predicate: #Predicate<HistoryItem> { $0.stableID == nil }
+    )
+    let pinnedDescriptor = FetchDescriptor<HistoryItem>(
+      predicate: #Predicate<HistoryItem> { $0.pin != nil }
+    )
+
+    var itemsToNormalize: [HistoryItem] = []
+    if let missing = try? Storage.shared.context.fetch(missingIDDescriptor) {
+      itemsToNormalize.append(contentsOf: missing)
+    }
+    if let withPin = try? Storage.shared.context.fetch(pinnedDescriptor) {
+      itemsToNormalize.append(contentsOf: withPin)
+    }
+    guard !itemsToNormalize.isEmpty else {
+      return
+    }
+    normalizeLoadedItems(itemsToNormalize)
+  }
+
   @MainActor
   private func normalizeLoadedItems(_ items: [HistoryItem]) {
     var needsSave = false
@@ -510,39 +779,404 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func load() async throws {
-    let descriptor = FetchDescriptor<HistoryItem>()
-    let results = try Storage.shared.context.fetch(descriptor)
-    normalizeLoadedItems(results)
-    let previousPinned = allPinnedItems
-    let previousUnpinned = allUnpinnedItems
-    let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
-    previousPinned.forEach(cleanup)
-    previousUnpinned.forEach(cleanup)
-    pinManager.load(from: decorators)
-    allUnpinnedItems = decorators.filter(\.isUnpinned)
-    if isFiltered {
-      updateFilteredItems()
-    } else {
-      filteredPinnedItems = allPinnedItems
-      filteredUnpinnedItems = allUnpinnedItems
+    isLoading = true
+    addedDuringLoadIDs.removeAll()
+    defer {
+      isLoading = false
+      addedDuringLoadIDs.removeAll()
     }
 
-    limitHistorySize(to: Defaults[.size])
-    pruneSessionLog(keeping: storedItemIDs())
+    let sqliteURL = Storage.shared.url
+    var loadResult = await Task.detached(priority: .userInitiated) {
+      HistoryIndexLoader.loadIndex(sqliteURL: sqliteURL)
+    }.value
 
+    if loadResult?.needsNormalization == true {
+      normalizeStoredItemsIfNeeded()
+      loadResult = await Task.detached(priority: .userInitiated) {
+        HistoryIndexLoader.loadIndex(sqliteURL: sqliteURL)
+      }.value
+    }
+
+    var entries: [HistoryIndexEntry]
+    if let loaded = loadResult, !loaded.needsNormalization {
+      entries = loaded.entries
+    } else {
+      // Fallback if SQLite read-only index could not be opened.
+      let descriptor = FetchDescriptor<HistoryItem>()
+      let results = try Storage.shared.context.fetch(descriptor)
+      normalizeLoadedItems(results)
+      entries = results.map { HistoryIndexEntry.make(from: $0) }
+    }
+
+    // Preserve any items copied while the background index build was in flight.
+    if !addedDuringLoadIDs.isEmpty {
+      let loadedIDs = Set(entries.map(\.id))
+      for addedID in addedDuringLoadIDs where !loadedIDs.contains(addedID) {
+        if let entry = entryByID[addedID] {
+          entries.append(entry)
+        }
+      }
+    }
+
+    applyLoadedEntries(entries)
+  }
+
+  @MainActor
+  private func applyLoadedEntries(_ entries: [HistoryIndexEntry]) {
+    cancelPendingSearch()
+    cancelScheduledPopupCloseCleanup()
+    queryVersion &+= 1
+    indexRevision &+= 1
+    queryEngine.updateLatestVersion(queryVersion)
+    queryEngine.invalidateCache()
+
+    let sortBy = Defaults[.sortBy]
+    var pinnedEntries: [HistoryIndexEntry] = []
+    var unpinnedEntries: [HistoryIndexEntry] = []
+    pinnedEntries.reserveCapacity(16)
+    unpinnedEntries.reserveCapacity(entries.count)
+
+    var nextEntryByID: [UUID: HistoryIndexEntry] = [:]
+    nextEntryByID.reserveCapacity(entries.count)
+
+    for entry in entries {
+      nextEntryByID[entry.id] = entry
+      if entry.isPinnedItem {
+        pinnedEntries.append(entry)
+      } else {
+        unpinnedEntries.append(entry)
+      }
+    }
+
+    let sortedUnpinned = Sorter.sortUnpinnedEntries(unpinnedEntries, by: sortBy)
+
+    let previousDecorators = Array(materializedByID.values)
+    materializedByID.removeAll()
+    previousDecorators.forEach(cleanup)
+
+    entryByID = nextEntryByID
+    allUnpinnedEntries = sortedUnpinned
+
+    // Materialize all pinned items (count is typically small).
+    let pinnedDecorators = materializeDecorators(for: pinnedEntries.map(\.id))
+    pinManager.load(from: pinnedDecorators)
+    allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+
+    if isFiltered {
+      let snapshot = makeQuerySnapshot(version: queryVersion, logPerf: false)
+      let result = queryEngine.execute(snapshot)
+      applyQueryResult(result)
+    } else {
+      appliedSearchQuery = ""
+      matchedPinnedIDs = allPinnedEntries.map(\.id)
+      matchedUnpinnedIDs = allUnpinnedEntries.map(\.id)
+
+      let initialCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+      let initialUnpinnedIDs = Array(matchedUnpinnedIDs.prefix(initialCount))
+      pinnedItems = pinManager.pinnedItems
+      _ = materializeDecorators(for: initialUnpinnedIDs)
+      unpinnedRowIDs = initialUnpinnedIDs
+      loadedUnpinnedCount = initialUnpinnedIDs.count
+      materializedWindowStart = 0
+      materializedWindowEnd = initialUnpinnedIDs.count
+      materializedWindowAnchor = 0
+      rebuildUnpinnedIndexLookup()
+      windowRevision &+= 1
+    }
+
+    pruneSessionLog(keeping: storedItemIDs())
     updateShortcuts()
     reconcileActiveTargets()
-    // Ensure that panel size is proper *after* loading all items.
+
     Task {
       AppState.shared.popup.needsResize = true
     }
   }
 
   @MainActor
-  private func limitHistorySize(to maxSize: Int) {
-    let limit = max(0, maxSize)
-    if allUnpinnedItems.count > limit {
-      Array(allUnpinnedItems[limit...]).forEach { _ = delete($0) }
+  private func resortForSortOrderChange() {
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    allUnpinnedEntries = Sorter.sortUnpinnedEntries(allUnpinnedEntries, by: Defaults[.sortBy])
+    if isFiltered {
+      scheduleQuery(logPerf: false)
+      return
+    }
+
+    matchedPinnedIDs = allPinnedEntries.map(\.id)
+    matchedUnpinnedIDs = allUnpinnedEntries.map(\.id)
+    let pageCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+    let pageIDs = Array(matchedUnpinnedIDs.prefix(pageCount))
+    pinnedItems = pinManager.pinnedItems
+    _ = materializeDecorators(for: pageIDs)
+    unpinnedRowIDs = pageIDs
+    loadedUnpinnedCount = pageIDs.count
+    materializedWindowStart = 0
+    materializedWindowEnd = pageIDs.count
+    materializedWindowAnchor = 0
+    rebuildUnpinnedIndexLookup()
+    evictUnusedDecorators(keepingInWindow: Set(pageIDs))
+    windowRevision &+= 1
+    updateShortcuts()
+    reconcileActiveTargets()
+    AppState.shared.popup.needsResize = true
+  }
+
+  @MainActor
+  func loadMoreIfNeeded(for itemID: UUID) {
+    handleRowAppear(id: itemID)
+  }
+
+  @MainActor
+  func handleRowAppear(id itemID: UUID) {
+    guard let index = unpinnedIndexByID[itemID] else { return }
+
+    // 1. Append next page when scrolling near the bottom of currently loaded rows.
+    var didAppendPage = false
+    if loadedUnpinnedCount < matchedUnpinnedIDs.count,
+       index >= unpinnedRowIDs.count - Self.prefetchThreshold {
+      let start = loadedUnpinnedCount
+      let end = min(start + Self.pageSize, matchedUnpinnedIDs.count)
+      if start < end {
+        let nextIDs = Array(matchedUnpinnedIDs[start..<end])
+        let oldCount = unpinnedRowIDs.count
+        unpinnedRowIDs.append(contentsOf: nextIDs)
+        loadedUnpinnedCount = end
+        for offset in 0..<nextIDs.count {
+          unpinnedIndexByID[nextIDs[offset]] = oldCount + offset
+        }
+        didAppendPage = true
+        if oldCount < Self.shortcutSlotCount {
+          _ = materializeDecorators(for: Array(unpinnedRowIDs.prefix(Self.shortcutSlotCount)))
+          updateUnpinnedShortcuts()
+        }
+      }
+    }
+
+    // 2. Maintain a sliding materialized window (~1 page before + ~1 page after the visible anchor).
+    let needsDirectMaterialization = materializedByID[itemID] == nil
+    let nearTopEdge = materializedWindowStart > 0
+      && index < materializedWindowStart + Self.prefetchThreshold
+    let nearBottomEdge = materializedWindowEnd < unpinnedRowIDs.count
+      && index >= materializedWindowEnd - Self.prefetchThreshold
+    let movedFarEnough = abs(index - materializedWindowAnchor) >= Self.windowShiftThreshold
+
+    guard needsDirectMaterialization || didAppendPage || nearTopEdge || nearBottomEdge || movedFarEnough else {
+      return
+    }
+
+    shiftMaterializedWindow(around: index)
+  }
+
+  @MainActor
+  private func shiftMaterializedWindow(around anchor: Int) {
+    guard !unpinnedRowIDs.isEmpty else { return }
+    let clampedAnchor = max(0, min(anchor, unpinnedRowIDs.count - 1))
+    let targetStart = max(0, clampedAnchor - Self.pageSize)
+    let targetEnd = min(unpinnedRowIDs.count, clampedAnchor + Self.pageSize)
+
+    let windowIDs = Array(unpinnedRowIDs[targetStart..<targetEnd])
+    let newlyMaterialized = materializeMissingDecorators(for: windowIDs)
+    if !newlyMaterialized.isEmpty {
+      applyCurrentHighlights(to: newlyMaterialized)
+    }
+
+    materializedWindowStart = targetStart
+    materializedWindowEnd = targetEnd
+    materializedWindowAnchor = clampedAnchor
+
+    evictUnusedDecorators(keepingInWindow: Set(windowIDs))
+    windowRevision &+= 1
+  }
+
+  @MainActor
+  private func applyCurrentHighlights(to decorators: [HistoryItemDecorator]) {
+    if !appliedSearchQuery.isEmpty {
+      let query = appliedSearchQuery
+      let mode = appliedUnpinnedSearchMode
+      for decorator in decorators {
+        let ranges = HistoryQueryEngine.highlightRanges(for: decorator.title, query: query, mode: mode)
+        decorator.highlight(query, nsRanges: ranges)
+      }
+    } else {
+      for decorator in decorators where decorator.attributedTitle != nil {
+        decorator.attributedTitle = nil
+      }
+    }
+  }
+
+  @MainActor
+  func trimToFirstPage() {
+    let keepCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+    let firstPageIDs = Array(matchedUnpinnedIDs.prefix(keepCount))
+    let firstPageSet = Set(firstPageIDs)
+
+    if unpinnedRowIDs != firstPageIDs {
+      unpinnedRowIDs = firstPageIDs
+      loadedUnpinnedCount = firstPageIDs.count
+      rebuildUnpinnedIndexLookup()
+    }
+
+    _ = materializeDecorators(for: firstPageIDs)
+    materializedWindowStart = 0
+    materializedWindowEnd = firstPageIDs.count
+    materializedWindowAnchor = 0
+    evictUnusedDecorators(keepingInWindow: firstPageSet)
+    windowRevision &+= 1
+    updateUnpinnedShortcuts()
+  }
+
+  @MainActor
+  func handlePopupDidClose() {
+    cancelScheduledPopupCloseCleanup()
+    trimToFirstPage()
+
+    // Release thumbnails and preview images for all remaining items while closed;
+    // thumbnails re-decode lazily on next open without changing row height.
+    let editingID = AppState.shared.editingItem?.id
+    for (id, decorator) in materializedByID where id != editingID {
+      decorator.cleanupImages()
+    }
+
+    if let lead = AppState.shared.navigator.leadHistoryItem,
+       materializedByID[lead.id] == nil {
+      AppState.shared.navigator.selectWithoutScrolling(item: firstUnpinnedItem ?? firstPinnedItem)
+    }
+
+    scheduleDeferredContextRecycle()
+  }
+
+  @MainActor
+  func cancelScheduledPopupCloseCleanup() {
+    closeCleanupTask?.cancel()
+    closeCleanupTask = nil
+  }
+
+  @MainActor
+  private func scheduleDeferredContextRecycle() {
+    closeCleanupTask?.cancel()
+    closeCleanupTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled, let self else { return }
+      self.closeCleanupTask = nil
+      self.recycleStorageContextIfSafe()
+    }
+  }
+
+  @MainActor
+  private func recycleStorageContextIfSafe() {
+    let appState = AppState.shared
+    guard !appState.popup.isPresented,
+          !appState.isEditingItem,
+          appState.editingItem == nil,
+          !appState.preview.isOpen,
+          !isLoading,
+          !Storage.shared.context.hasChanges else {
+      return
+    }
+
+    // Drop all SwiftData-backed decorators before replacing the ModelContext so the old
+    // context and all registered HistoryItem / HistoryItemContent instances can deallocate.
+    appState.navigator.selectWithoutScrolling(item: nil)
+    let oldDecorators = Array(materializedByID.values)
+    materializedByID.removeAll()
+    pinnedItems.removeAll()
+    pinManager.releaseLoadedItems()
+    oldDecorators.forEach(cleanup)
+
+    guard Storage.shared.resetContextIfClean() else {
+      // Context became dirty unexpectedly; re-materialize in current context.
+      rematerializeFirstPageAfterContextReset()
+      return
+    }
+
+    rematerializeFirstPageAfterContextReset()
+  }
+
+  @MainActor
+  private func rematerializeFirstPageAfterContextReset() {
+    let pinnedIDs = allPinnedEntries.map(\.id)
+    let freshPinned = materializeDecorators(for: pinnedIDs)
+    pinManager.load(from: freshPinned)
+    allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+
+    let keepCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+    let firstPageIDs = Array(matchedUnpinnedIDs.prefix(keepCount))
+    _ = materializeDecorators(for: firstPageIDs)
+
+    pinnedItems = isFiltered
+      ? matchedPinnedIDs.compactMap { materializedByID[$0] }
+      : pinManager.pinnedItems
+    unpinnedRowIDs = firstPageIDs
+    loadedUnpinnedCount = firstPageIDs.count
+    materializedWindowStart = 0
+    materializedWindowEnd = firstPageIDs.count
+    materializedWindowAnchor = 0
+    rebuildUnpinnedIndexLookup()
+    windowRevision &+= 1
+    updateShortcuts()
+    AppState.shared.navigator.selectWithoutScrolling(item: firstUnpinnedItem ?? firstPinnedItem)
+  }
+
+  @MainActor
+  func applyRecognizedText(_ recognizedText: String, forItemID itemID: UUID) {
+    guard entryByID[itemID] != nil else { return }
+
+    let historyItem: HistoryItem?
+    if let decorator = materializedByID[itemID],
+       !decorator.item.isDeleted,
+       decorator.item.modelContext != nil {
+      historyItem = decorator.item
+    } else {
+      historyItem = fetchStoredItems(forIDs: [itemID]).first
+    }
+
+    guard let historyItem, !historyItem.isDeleted, historyItem.modelContext != nil else {
+      return
+    }
+
+    historyItem.title = recognizedText
+    try? Storage.shared.context.save()
+    if let decorator = materializedByID[itemID] {
+      decorator.refreshDisplayTitle()
+      syncIndexEntryTitle(id: itemID, newTitle: decorator.title)
+    } else {
+      syncIndexEntryTitle(id: itemID, newTitle: recognizedText.sanitizedForDisplayTitle())
+    }
+  }
+
+  @MainActor
+  func syncIndexEntryTitle(id: UUID, newTitle: String) {
+    guard var entry = entryByID[id], entry.title != newTitle else { return }
+    entry.updateTitle(newTitle)
+    updateEntryInIndex(entry)
+  }
+
+  @MainActor
+  func multiSelectPlainText(forIDs ids: [UUID]) -> [String] {
+    guard !ids.isEmpty else { return [] }
+
+    var missingIDs: [UUID] = []
+    for id in ids where materializedByID[id] == nil {
+      missingIDs.append(id)
+    }
+
+    var fetchedByID: [UUID: HistoryItem] = [:]
+    if !missingIDs.isEmpty {
+      let fetched = fetchStoredItems(forIDs: missingIDs)
+      for item in fetched {
+        if let id = item.stableID {
+          fetchedByID[id] = item
+        }
+      }
+    }
+
+    return ids.compactMap { id in
+      if let decorator = materializedByID[id] {
+        return decorator.multiSelectPlainText
+      }
+      return fetchedByID[id]?.multiSelectPlainText
     }
   }
 
@@ -596,18 +1230,28 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         existingDecorator.refreshDisplayTitle()
       }
 
-      if existingDecorator.isUnpinned {
-        allUnpinnedItems.removeAll { $0 == existingDecorator }
-        insertUnpinned(existingDecorator)
+      let updatedEntry = HistoryIndexEntry.make(from: existingItem)
+      indexRevision &+= 1
+      queryEngine.invalidateCache()
+      existingDecorator.updateKindFlags(updatedEntry.flags)
+      entryByID[updatedEntry.id] = updatedEntry
+      materializedByID[updatedEntry.id] = existingDecorator
+      if isLoading {
+        addedDuringLoadIDs.insert(updatedEntry.id)
       }
 
-      limitHistorySize(to: Defaults[.size])
+      if existingDecorator.isPinned {
+        updateEntryInIndex(updatedEntry)
+      } else {
+        reinsertUnpinnedEntry(updatedEntry, decorator: existingDecorator)
+      }
+
       recordSessionLog(changeCount: Clipboard.shared.changeCount, itemID: existingDecorator.id)
 
-      if !isFiltered {
-        updateUnpinnedShortcuts()
+      if isFiltered {
+        scheduleQuery(logPerf: false)
       } else {
-        updateFilteredItems()
+        updateUnpinnedShortcuts()
       }
       reconcileActiveTargets()
       AppState.shared.popup.needsResize = true
@@ -625,26 +1269,38 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       Notifier.notify(sound: .write)
     }
 
-    // Remove exceeding items. Do this after the item is added to avoid removing something
-    // if a duplicate was found as then the size already stayed the same.
-    limitHistorySize(to: item.isPinnedItem ? Defaults[.size] : Defaults[.size] - 1)
-
+    let newEntry = HistoryIndexEntry.make(from: item)
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
     let itemDecorator: HistoryItemDecorator
     if item.isPinnedItem {
       let shortcuts = item.pin.flatMap { $0.isEmpty ? nil : KeyShortcut.create(character: $0) } ?? []
-      itemDecorator = HistoryItemDecorator(item, shortcuts: shortcuts)
+      itemDecorator = HistoryItemDecorator(item, indexEntry: newEntry, shortcuts: shortcuts)
+      entryByID[newEntry.id] = newEntry
+      materializedByID[newEntry.id] = itemDecorator
       pinManager.add(itemDecorator)
+      allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+      if !isFiltered {
+        matchedPinnedIDs = allPinnedEntries.map(\.id)
+        pinnedItems = pinManager.pinnedItems
+      }
     } else {
-      itemDecorator = HistoryItemDecorator(item)
-      insertUnpinned(itemDecorator)
+      itemDecorator = HistoryItemDecorator(item, indexEntry: newEntry)
+      entryByID[newEntry.id] = newEntry
+      materializedByID[newEntry.id] = itemDecorator
+      insertNewUnpinnedEntry(newEntry, decorator: itemDecorator)
+    }
+
+    if isLoading {
+      addedDuringLoadIDs.insert(newEntry.id)
     }
 
     recordSessionLog(changeCount: Clipboard.shared.changeCount, itemID: itemDecorator.id)
 
-    if !isFiltered {
-      updateUnpinnedShortcuts()
+    if isFiltered {
+      scheduleQuery(logPerf: false)
     } else {
-      updateFilteredItems()
+      updateUnpinnedShortcuts()
     }
     reconcileActiveTargets()
     AppState.shared.popup.needsResize = true
@@ -670,24 +1326,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private func reloadAfterStorageFailure() {
     Storage.shared.context.rollback()
     do {
-      let descriptor = FetchDescriptor<HistoryItem>()
-      let results = try Storage.shared.context.fetch(descriptor)
-      normalizeLoadedItems(results)
-      let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
-      allPinnedItems.forEach(cleanup)
-      allUnpinnedItems.forEach(cleanup)
-      pinManager.load(from: decorators)
-      allUnpinnedItems = decorators.filter(\.isUnpinned)
-      if isFiltered {
-        updateFilteredItems()
-      } else {
-        filteredPinnedItems = allPinnedItems
-        filteredUnpinnedItems = allUnpinnedItems
+      var loadResult = HistoryIndexLoader.loadIndex(sqliteURL: Storage.shared.url)
+      if loadResult?.needsNormalization == true {
+        normalizeStoredItemsIfNeeded()
+        loadResult = HistoryIndexLoader.loadIndex(sqliteURL: Storage.shared.url)
       }
+
+      let entries: [HistoryIndexEntry]
+      if let loaded = loadResult, !loaded.needsNormalization {
+        entries = loaded.entries
+      } else {
+        let descriptor = FetchDescriptor<HistoryItem>()
+        let results = try Storage.shared.context.fetch(descriptor)
+        normalizeLoadedItems(results)
+        entries = results.map { HistoryIndexEntry.make(from: $0) }
+      }
+
       clearSessionLog()
-      updateShortcuts()
-      reconcileActiveTargets()
-      AppState.shared.popup.needsResize = true
+      applyLoadedEntries(entries)
     } catch {
       logger.error("Failed to reload history after storage error: \(String(reflecting: error))")
     }
@@ -717,10 +1373,27 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    allUnpinnedItems.forEach(cleanup)
-    allUnpinnedItems.removeAll()
-    filteredUnpinnedItems.removeAll()
-    pruneSessionLog(keeping: Set(allPinnedItems.map(\.id)))
+    cancelPendingSearch()
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    let pinnedIDs = Set(allPinnedEntries.map(\.id))
+    for (id, decorator) in materializedByID where !pinnedIDs.contains(id) {
+      cleanup(decorator)
+      materializedByID.removeValue(forKey: id)
+    }
+
+    allUnpinnedEntries.removeAll()
+    matchedUnpinnedIDs.removeAll()
+    unpinnedRowIDs.removeAll()
+    loadedUnpinnedCount = 0
+    materializedWindowStart = 0
+    materializedWindowEnd = 0
+    materializedWindowAnchor = 0
+    unpinnedIndexByID.removeAll()
+    entryByID = Dictionary(uniqueKeysWithValues: allPinnedEntries.map { ($0.id, $0) })
+    windowRevision &+= 1
+
+    pruneSessionLog(keeping: pinnedIDs)
     reconcileActiveTargets()
 
     Clipboard.shared.clear()
@@ -753,12 +1426,25 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    allPinnedItems.forEach(cleanup)
-    allUnpinnedItems.forEach(cleanup)
-    allUnpinnedItems.removeAll()
-    filteredPinnedItems.removeAll()
-    filteredUnpinnedItems.removeAll()
+    cancelPendingSearch()
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    materializedByID.values.forEach(cleanup)
+    materializedByID.removeAll()
+    allPinnedEntries.removeAll()
+    allUnpinnedEntries.removeAll()
+    entryByID.removeAll()
+    matchedPinnedIDs.removeAll()
+    matchedUnpinnedIDs.removeAll()
+    pinnedItems.removeAll()
+    unpinnedRowIDs.removeAll()
+    loadedUnpinnedCount = 0
+    materializedWindowStart = 0
+    materializedWindowEnd = 0
+    materializedWindowAnchor = 0
+    unpinnedIndexByID.removeAll()
     pinManager.removeAll()
+    windowRevision &+= 1
     clearSessionLog()
     reconcileActiveTargets()
 
@@ -789,16 +1475,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return 0
     }
 
-    let matches: (HistoryItemDecorator) -> Bool = { decorator in
-      let date = decorator.item.lastCopiedAt
-      return date >= bounds.lower && date < bounds.upperExclusive
+    let matches: (HistoryIndexEntry) -> Bool = { entry in
+      entry.lastCopiedAt >= bounds.lower && entry.lastCopiedAt < bounds.upperExclusive
     }
 
-    let unpinnedCount = allUnpinnedItems.reduce(0) { $0 + (matches($1) ? 1 : 0) }
+    let unpinnedCount = allUnpinnedEntries.reduce(0) { $0 + (matches($1) ? 1 : 0) }
     if keepPinned {
       return unpinnedCount
     }
-    return unpinnedCount + allPinnedItems.reduce(0) { $0 + (matches($1) ? 1 : 0) }
+    return unpinnedCount + allPinnedEntries.reduce(0) { $0 + (matches($1) ? 1 : 0) }
   }
 
   @discardableResult
@@ -808,25 +1493,46 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return true
     }
 
-    let matches: (HistoryItemDecorator) -> Bool = { decorator in
-      let date = decorator.item.lastCopiedAt
-      return date >= bounds.lower && date < bounds.upperExclusive
+    let matches: (HistoryIndexEntry) -> Bool = { entry in
+      entry.lastCopiedAt >= bounds.lower && entry.lastCopiedAt < bounds.upperExclusive
     }
 
-    let pinnedTargets = keepPinned ? [] : allPinnedItems.filter(matches)
-    let unpinnedTargets = allUnpinnedItems.filter(matches)
+    let pinnedTargets = keepPinned ? [] : allPinnedEntries.filter(matches)
+    let unpinnedTargets = allUnpinnedEntries.filter(matches)
     guard !pinnedTargets.isEmpty || !unpinnedTargets.isEmpty else {
       return true
     }
 
-    let pinnedSnapshots = pinnedTargets.map { ($0, $0.item.pin) }
-    let allTargets = pinnedTargets + unpinnedTargets
+    let lower = bounds.lower
+    let upper = bounds.upperExclusive
+    let pinnedSnapshots: [(HistoryItemDecorator, String?)] = pinnedTargets.compactMap { entry in
+      guard let decorator = materializedByID[entry.id] else { return nil }
+      return (decorator, entry.pin)
+    }
 
     do {
       try withLogging("Removing history items in date range") {
         let context = Storage.shared.context
-        for target in allTargets {
-          deleteFromStorage(target.item)
+        try context.transaction {
+          if keepPinned {
+            try context.delete(
+              model: HistoryItem.self,
+              where: #Predicate {
+                $0.lastCopiedAt >= lower && $0.lastCopiedAt < upper && !$0.isPinned && $0.pin == nil
+              }
+            )
+          } else {
+            try context.delete(
+              model: HistoryItem.self,
+              where: #Predicate {
+                $0.lastCopiedAt >= lower && $0.lastCopiedAt < upper
+              }
+            )
+          }
+          try context.delete(
+            model: HistoryItemContent.self,
+            where: #Predicate { $0.item == nil }
+          )
         }
         context.processPendingChanges()
         try context.save()
@@ -837,14 +1543,28 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return false
     }
 
-    let removedIDs = Set(allTargets.map(\.id))
-    allTargets.forEach(cleanup)
+    let removedIDs = Set(pinnedTargets.map(\.id) + unpinnedTargets.map(\.id))
+    for id in removedIDs {
+      if let decorator = materializedByID.removeValue(forKey: id) {
+        cleanup(decorator)
+      }
+      entryByID.removeValue(forKey: id)
+    }
     for (pinnedTarget, pin) in pinnedSnapshots {
       pinManager.remove(pinnedTarget, pin: pin)
     }
-    allUnpinnedItems.removeAll { removedIDs.contains($0.id) }
-    filteredPinnedItems.removeAll { removedIDs.contains($0.id) }
-    filteredUnpinnedItems.removeAll { removedIDs.contains($0.id) }
+
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    allPinnedEntries.removeAll { removedIDs.contains($0.id) }
+    allUnpinnedEntries.removeAll { removedIDs.contains($0.id) }
+    matchedPinnedIDs.removeAll { removedIDs.contains($0) }
+    matchedUnpinnedIDs.removeAll { removedIDs.contains($0) }
+    pinnedItems.removeAll { removedIDs.contains($0.id) }
+    unpinnedRowIDs.removeAll { removedIDs.contains($0) }
+    loadedUnpinnedCount = unpinnedRowIDs.count
+    topUpFirstPageIfNeeded()
+
     pruneSessionLog(keeping: storedItemIDs())
     updateShortcuts()
     reconcileActiveTargets()
@@ -860,7 +1580,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     guard let item, let currentItem = storedItem(withID: item.id) else { return false }
 
     let preferredSelectionID: UUID? = if AppState.shared.navigator.leadSelection == currentItem.id {
-      nearestVisible(to: currentItem) { $0.id != currentItem.id }?.id
+      nearestVisibleItem(to: currentItem.id) { $0 != currentItem.id }
     } else {
       nil
     }
@@ -879,13 +1599,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return false
     }
 
+    let removedID = currentItem.id
     cleanup(currentItem)
+    materializedByID.removeValue(forKey: removedID)
     pinManager.remove(currentItem, pin: pin)
-    allUnpinnedItems.removeAll { $0 == currentItem }
-    filteredPinnedItems.removeAll { $0 == currentItem }
-    filteredUnpinnedItems.removeAll { $0 == currentItem }
-    removeSessionLogEntries(forItemID: currentItem.id)
-    AppState.shared.removeCheckedID(currentItem.id)
+    entryByID.removeValue(forKey: removedID)
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    allPinnedEntries.removeAll { $0.id == removedID }
+    allUnpinnedEntries.removeAll { $0.id == removedID }
+    matchedPinnedIDs.removeAll { $0 == removedID }
+    matchedUnpinnedIDs.removeAll { $0 == removedID }
+    pinnedItems.removeAll { $0.id == removedID }
+    unpinnedRowIDs.removeAll { $0 == removedID }
+    loadedUnpinnedCount = unpinnedRowIDs.count
+    topUpFirstPageIfNeeded()
+
+    removeSessionLogEntries(forItemID: removedID)
+    AppState.shared.removeCheckedID(removedID)
 
     updateUnpinnedShortcuts()
     reconcileActiveTargets(preferredSelectionID: preferredSelectionID)
@@ -970,20 +1701,45 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
 
+    let updatedEntry = HistoryIndexEntry.make(from: currentItem.item)
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    entryByID[updatedEntry.id] = updatedEntry
+
     if wasPinned {
-      insertUnpinned(currentItem)
+      allPinnedEntries.removeAll { $0.id == updatedEntry.id }
+      insertNewUnpinnedEntry(updatedEntry, decorator: currentItem)
+      if !isFiltered {
+        matchedPinnedIDs = allPinnedEntries.map(\.id)
+        pinnedItems = pinManager.pinnedItems
+      }
     } else {
-      allUnpinnedItems.removeAll { $0 == currentItem }
+      allUnpinnedEntries.removeAll { $0.id == updatedEntry.id }
+      matchedUnpinnedIDs.removeAll { $0 == updatedEntry.id }
+      unpinnedRowIDs.removeAll { $0 == updatedEntry.id }
+      loadedUnpinnedCount = unpinnedRowIDs.count
+      clampMaterializedWindow()
+      rebuildUnpinnedIndexLookup()
+      windowRevision &+= 1
+
+      allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+      if !isFiltered {
+        matchedPinnedIDs = allPinnedEntries.map(\.id)
+        pinnedItems = pinManager.pinnedItems
+      }
     }
 
-    searchQuery = ""
-    if isFiltered {
-      updateFilteredItems()
+    if !searchQuery.isEmpty {
+      searchQuery = ""
+      flushSearchIfNeeded()
+    } else if isFiltered {
+      scheduleQuery(logPerf: false)
     } else {
+      topUpFirstPageIfNeeded()
       updateUnpinnedShortcuts()
     }
     reconcileActiveTargets()
-    if currentItem.isUnpinned {
+    if currentItem.isUnpinned && unpinnedIndexByID[currentItem.id] != nil {
       AppState.shared.navigator.scrollTarget = currentItem.id
     }
   }
@@ -991,19 +1747,42 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func movePin(from source: IndexSet, to destination: Int) {
     guard canReorderPins else { return }
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
     pinManager.move(from: source, to: destination)
+    allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+    matchedPinnedIDs = allPinnedEntries.map(\.id)
+    pinnedItems = pinManager.pinnedItems
   }
 
   @MainActor
   func updatePin(_ item: HistoryItem, to pin: String?) {
-    guard let itemDecorator = storedItem(withID: item.ensureStableID()) else { return }
+    guard let itemDecorator = materializeItemIfStored(withID: item.ensureStableID()) else { return }
 
     let wasPinned = itemDecorator.isPinned
     pinManager.updatePin(of: itemDecorator, to: pin)
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
+
+    let updatedEntry = HistoryIndexEntry.make(from: itemDecorator.item)
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    entryByID[updatedEntry.id] = updatedEntry
+
     if !wasPinned && itemDecorator.isPinned {
-      allUnpinnedItems.removeAll { $0 == itemDecorator }
+      allUnpinnedEntries.removeAll { $0.id == updatedEntry.id }
+      matchedUnpinnedIDs.removeAll { $0 == updatedEntry.id }
+      unpinnedRowIDs.removeAll { $0 == updatedEntry.id }
+      loadedUnpinnedCount = unpinnedRowIDs.count
+      clampMaterializedWindow()
+      rebuildUnpinnedIndexLookup()
+      windowRevision &+= 1
+    }
+
+    allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+    if !isFiltered {
+      matchedPinnedIDs = allPinnedEntries.map(\.id)
+      pinnedItems = pinManager.pinnedItems
     }
     updateShortcuts()
   }
@@ -1016,7 +1795,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     updatePin: Bool,
     newPlainTextContent: String?
   ) -> Bool {
-    guard let decorator = storedItem(withID: itemID),
+    guard let decorator = materializeItemIfStored(withID: itemID),
           !decorator.item.isDeleted,
           decorator.item.modelContext != nil else {
       return false
@@ -1082,29 +1861,360 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return false
     }
 
+    if replacementData != nil {
+      decorator.invalidateCachedContent()
+    }
+
     if updatePin {
       pinManager.applySavedPinChange(of: decorator, from: oldPin, to: normalizedNewPin)
       updateShortcuts()
     }
 
+    let updatedEntry = HistoryIndexEntry.make(from: historyItem)
+    decorator.updateKindFlags(updatedEntry.flags)
     decorator.refreshDisplayTitle()
+    updateEntryInIndex(updatedEntry)
+    if historyItem.isPinnedItem {
+      allPinnedEntries = pinManager.pinnedItems.compactMap { entryByID[$0.id] }
+      if !isFiltered {
+        matchedPinnedIDs = allPinnedEntries.map(\.id)
+        pinnedItems = pinManager.pinnedItems
+      }
+    }
+
     if isFiltered {
-      updateFilteredItems()
+      scheduleQuery(logPerf: false)
     }
     reconcileActiveTargets()
     return true
   }
+
+  // MARK: - Materialization & Index Helpers
+
+  @MainActor
+  private func materializeMissingDecorators(for ids: [UUID]) -> [HistoryItemDecorator] {
+    guard !ids.isEmpty else { return [] }
+
+    var missingIDs: [UUID] = []
+    var seenMissing = Set<UUID>()
+    for id in ids where materializedByID[id] == nil {
+      if seenMissing.insert(id).inserted {
+        missingIDs.append(id)
+      }
+    }
+
+    guard !missingIDs.isEmpty else { return [] }
+    var created: [HistoryItemDecorator] = []
+    created.reserveCapacity(missingIDs.count)
+
+    let fetched = fetchStoredItems(forIDs: missingIDs)
+    for item in fetched {
+      let id = item.ensureStableID()
+      guard materializedByID[id] == nil else { continue }
+      let entry = entryByID[id]
+      let shortcuts: [KeyShortcut] = if item.isPinnedItem, let pin = item.pin, !pin.isEmpty {
+        KeyShortcut.create(character: pin)
+      } else {
+        []
+      }
+      let decorator = HistoryItemDecorator(item, indexEntry: entry, shortcuts: shortcuts)
+      if didToggleSpecialSymbols && !decorator.hasImage {
+        decorator.refreshDisplayTitle()
+        syncIndexEntryTitle(id: id, newTitle: decorator.title)
+      }
+      materializedByID[id] = decorator
+      created.append(decorator)
+    }
+
+    return created
+  }
+
+  @MainActor
+  private func materializeDecorators(for ids: [UUID]) -> [HistoryItemDecorator] {
+    guard !ids.isEmpty else { return [] }
+    _ = materializeMissingDecorators(for: ids)
+    return ids.compactMap { materializedByID[$0] }
+  }
+
+  @MainActor
+  private func materializeItemIfStored(withID id: UUID) -> HistoryItemDecorator? {
+    if let existing = materializedByID[id] {
+      return existing
+    }
+    guard entryByID[id] != nil else {
+      return nil
+    }
+    return materializeDecorators(for: [id]).first
+  }
+
+  @MainActor
+  private func fetchStoredItems(forIDs ids: [UUID]) -> [HistoryItem] {
+    guard !ids.isEmpty else { return [] }
+    let context = Storage.shared.context
+    var results: [HistoryItem] = []
+    results.reserveCapacity(ids.count)
+
+    var start = 0
+    while start < ids.count {
+      let end = min(start + Self.fetchChunkSize, ids.count)
+      let optionalIDs: [UUID?] = ids[start..<end].map { Optional($0) }
+      let descriptor = FetchDescriptor<HistoryItem>(
+        predicate: #Predicate { optionalIDs.contains($0.stableID) }
+      )
+      if let batch = try? context.fetch(descriptor) {
+        results.append(contentsOf: batch)
+      }
+      start = end
+    }
+    return results
+  }
+
+  @MainActor
+  private func evictUnusedDecorators(keepingInWindow activeWindowIDs: Set<UUID>) {
+    var keepIDs = activeWindowIDs
+    for entry in allPinnedEntries {
+      keepIDs.insert(entry.id)
+    }
+    // Keep the top 9 unpinned decorators alive so numeric Cmd+1..9 shortcuts always work.
+    var offWindowShortcutIDs: [UUID] = []
+    for id in unpinnedRowIDs.prefix(Self.shortcutSlotCount) {
+      keepIDs.insert(id)
+      if !activeWindowIDs.contains(id) {
+        offWindowShortcutIDs.append(id)
+      }
+    }
+    let leadID = AppState.shared.navigator.leadSelection
+    if let leadID {
+      keepIDs.insert(leadID)
+    }
+    let editingID = AppState.shared.editingItem?.id
+    if let editingID {
+      keepIDs.insert(editingID)
+    }
+
+    let evictedIDs = materializedByID.keys.filter { !keepIDs.contains($0) }
+    for id in evictedIDs {
+      if let decorator = materializedByID.removeValue(forKey: id) {
+        cleanup(decorator)
+      }
+    }
+
+    // Release thumbnails/previews on off-window shortcut slots too so scrolled-away images free memory.
+    for id in offWindowShortcutIDs where id != leadID && id != editingID {
+      materializedByID[id]?.cleanupImages()
+    }
+  }
+
+  @MainActor
+  private func clampMaterializedWindow() {
+    let count = unpinnedRowIDs.count
+    materializedWindowStart = max(0, min(materializedWindowStart, count))
+    materializedWindowEnd = max(materializedWindowStart, min(materializedWindowEnd, count))
+    materializedWindowAnchor = count > 0 ? max(0, min(materializedWindowAnchor, count - 1)) : 0
+  }
+
+  @MainActor
+  private func rebuildUnpinnedIndexLookup() {
+    unpinnedIndexByID.removeAll(keepingCapacity: true)
+    for (idx, id) in unpinnedRowIDs.enumerated() {
+      unpinnedIndexByID[id] = idx
+    }
+  }
+
+  @MainActor
+  private func topUpFirstPageIfNeeded() {
+    let targetCount = min(Self.pageSize, matchedUnpinnedIDs.count)
+    if unpinnedRowIDs.count < targetCount {
+      let existingIDs = Set(unpinnedRowIDs)
+      let neededIDs = matchedUnpinnedIDs
+        .prefix(targetCount)
+        .filter { !existingIDs.contains($0) }
+      if !neededIDs.isEmpty {
+        let added = materializeMissingDecorators(for: Array(neededIDs))
+        if !added.isEmpty {
+          applyCurrentHighlights(to: added)
+        }
+        unpinnedRowIDs = Array(matchedUnpinnedIDs.prefix(targetCount))
+        loadedUnpinnedCount = unpinnedRowIDs.count
+      }
+    }
+    clampMaterializedWindow()
+    if materializedWindowEnd < min(Self.pageSize, unpinnedRowIDs.count) && materializedWindowStart == 0 {
+      materializedWindowEnd = min(Self.pageSize, unpinnedRowIDs.count)
+    }
+    rebuildUnpinnedIndexLookup()
+    windowRevision &+= 1
+  }
+
+  @MainActor
+  private func updateEntryInIndex(_ entry: HistoryIndexEntry) {
+    indexRevision &+= 1
+    queryEngine.invalidateCache()
+    entryByID[entry.id] = entry
+    if let idx = allPinnedEntries.firstIndex(where: { $0.id == entry.id }) {
+      allPinnedEntries[idx] = entry
+    }
+    if let idx = allUnpinnedEntries.firstIndex(where: { $0.id == entry.id }) {
+      allUnpinnedEntries[idx] = entry
+    }
+  }
+
+  @MainActor
+  private func insertNewUnpinnedEntry(_ entry: HistoryIndexEntry, decorator: HistoryItemDecorator) {
+    let sortBy = Defaults[.sortBy]
+    let insertIdx = Sorter.insertionIndex(for: entry, in: allUnpinnedEntries, by: sortBy)
+    allUnpinnedEntries.insert(entry, at: insertIdx)
+
+    if !isFiltered {
+      matchedUnpinnedIDs.insert(entry.id, at: insertIdx)
+      if insertIdx <= unpinnedRowIDs.count {
+        unpinnedRowIDs.insert(entry.id, at: insertIdx)
+        loadedUnpinnedCount = unpinnedRowIDs.count
+        if insertIdx <= materializedWindowStart && materializedWindowStart > 0 {
+          materializedWindowStart += 1
+          materializedWindowEnd += 1
+          materializedWindowAnchor += 1
+        } else if insertIdx <= materializedWindowEnd {
+          materializedWindowEnd = min(unpinnedRowIDs.count, materializedWindowEnd + 1)
+        }
+        rebuildUnpinnedIndexLookup()
+        windowRevision &+= 1
+      }
+    }
+  }
+
+  @MainActor
+  private func reinsertUnpinnedEntry(_ entry: HistoryIndexEntry, decorator: HistoryItemDecorator) {
+    let sortBy = Defaults[.sortBy]
+    allUnpinnedEntries.removeAll { $0.id == entry.id }
+    let insertIdx = Sorter.insertionIndex(for: entry, in: allUnpinnedEntries, by: sortBy)
+    allUnpinnedEntries.insert(entry, at: insertIdx)
+
+    if !isFiltered {
+      matchedUnpinnedIDs.removeAll { $0 == entry.id }
+      matchedUnpinnedIDs.insert(entry.id, at: insertIdx)
+      unpinnedRowIDs.removeAll { $0 == entry.id }
+      if insertIdx <= unpinnedRowIDs.count || insertIdx < Self.pageSize {
+        unpinnedRowIDs.insert(entry.id, at: min(insertIdx, unpinnedRowIDs.count))
+      }
+      loadedUnpinnedCount = unpinnedRowIDs.count
+      clampMaterializedWindow()
+      if insertIdx < materializedWindowStart {
+        materializedWindowStart = 0
+        materializedWindowEnd = min(unpinnedRowIDs.count, max(materializedWindowEnd, Self.pageSize))
+      } else if insertIdx >= materializedWindowEnd && insertIdx < unpinnedRowIDs.count {
+        materializedWindowEnd = min(unpinnedRowIDs.count, insertIdx + 1)
+      }
+      rebuildUnpinnedIndexLookup()
+      windowRevision &+= 1
+    }
+  }
+
+  // MARK: - Deduplication
 
   @MainActor
   private func findSimilarDecorator(
     _ item: HistoryItem,
     modifiedMatch: HistoryItemDecorator?
   ) -> HistoryItemDecorator? {
-    if let duplicate = firstStoredItem(where: { $0.item != item && $0.item.supersedes(item) }) {
-      return duplicate
+    if !item.hasImageContent {
+      let incomingTitle = item.displayTitle()
+      var candidateIDs: [UUID] = []
+
+      for entry in allPinnedEntries where !entry.flags.contains(.hasImage) {
+        if entry.title == incomingTitle || entry.flags.contains(.hasCustomTitle) {
+          candidateIDs.append(entry.id)
+        }
+      }
+      for entry in allUnpinnedEntries where !entry.flags.contains(.hasImage) {
+        if entry.title == incomingTitle || entry.flags.contains(.hasCustomTitle) {
+          candidateIDs.append(entry.id)
+        }
+      }
+
+      if let match = firstSupersedingDecorator(for: item, among: candidateIDs) {
+        return match
+      }
+    } else {
+      // Check currently materialized image items first (pinned + recent pages).
+      var checkedIDs = Set<UUID>()
+      for decorator in pinManager.pinnedItems where decorator.hasImage {
+        checkedIDs.insert(decorator.id)
+        if decorator.item != item && decorator.item.supersedes(item) {
+          return decorator
+        }
+      }
+      for decorator in materializedByID.values where !decorator.isPinned && decorator.hasImage {
+        if checkedIDs.insert(decorator.id).inserted,
+           decorator.item != item,
+           decorator.item.supersedes(item) {
+          return decorator
+        }
+      }
+
+      // Narrow remaining unmaterialized images by exact byte length in SQLite (zero BLOB reads).
+      if let sig = item.primaryImageContentSignature,
+         let candidateIDs = HistoryIndexLoader.findImageCandidateIDs(
+          sqliteURL: Storage.shared.url,
+          imageType: sig.type,
+          byteCount: sig.byteCount
+         ) {
+        let remainingIDs = candidateIDs.filter { !checkedIDs.contains($0) && entryByID[$0] != nil }
+        if let match = firstSupersedingDecorator(for: item, among: remainingIDs) {
+          return match
+        }
+      }
     }
 
     return modifiedMatch
+  }
+
+  @MainActor
+  private func firstSupersedingDecorator(
+    for incoming: HistoryItem,
+    among candidateIDs: [UUID]
+  ) -> HistoryItemDecorator? {
+    guard !candidateIDs.isEmpty else { return nil }
+
+    var unmaterializedIDs: [UUID] = []
+    for id in candidateIDs {
+      if let decorator = materializedByID[id] {
+        if decorator.item != incoming && decorator.item.supersedes(incoming) {
+          return decorator
+        }
+      } else {
+        unmaterializedIDs.append(id)
+      }
+    }
+
+    guard !unmaterializedIDs.isEmpty else { return nil }
+    let fetched = fetchStoredItems(forIDs: unmaterializedIDs)
+    let fetchedByID = Dictionary(
+      fetched.compactMap { item -> (UUID, HistoryItem)? in
+        guard let id = item.stableID else { return nil }
+        return (id, item)
+      },
+      uniquingKeysWith: { first, _ in first }
+    )
+
+    for id in unmaterializedIDs {
+      guard let candidate = fetchedByID[id],
+            candidate != incoming,
+            candidate.supersedes(incoming) else {
+        continue
+      }
+      let entry = entryByID[id]
+      let shortcuts: [KeyShortcut] = if candidate.isPinnedItem, let pin = candidate.pin, !pin.isEmpty {
+        KeyShortcut.create(character: pin)
+      } else {
+        []
+      }
+      let decorator = HistoryItemDecorator(candidate, indexEntry: entry, shortcuts: shortcuts)
+      materializedByID[id] = decorator
+      return decorator
+    }
+
+    return nil
   }
 
   @MainActor
@@ -1113,7 +2223,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
           let id = sessionLog[modified] else {
       return nil
     }
-    guard let decorator = storedItem(withID: id),
+    guard let decorator = materializeItemIfStored(withID: id),
           !decorator.item.isDeleted,
           decorator.item.modelContext != nil else {
       sessionLog.removeValue(forKey: modified)
@@ -1122,6 +2232,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
     return decorator
   }
+
+  // MARK: - Session Log
 
   private func recordSessionLog(changeCount: Int, itemID: UUID) {
     if sessionLog[changeCount] != nil {
@@ -1166,11 +2278,92 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func storedItemIDs() -> Set<UUID> {
-    Set(allPinnedItems.map(\.id) + allUnpinnedItems.map(\.id))
+    Set(entryByID.keys)
   }
 
-  private func visibleItem(withID id: UUID) -> HistoryItemDecorator? {
-    pinnedItems.first { $0.id == id } ?? unpinnedItems.first { $0.id == id }
+  @MainActor
+  var firstVisibleNavItem: HistoryItemDecorator? {
+    if let pinned = pinnedItems.first(where: \.isVisible) {
+      return pinned
+    }
+    guard let firstID = unpinnedRowIDs.first else { return nil }
+    handleRowAppear(id: firstID)
+    return materializeItemIfStored(withID: firstID)
+  }
+
+  @MainActor
+  var lastVisibleNavItem: HistoryItemDecorator? {
+    if let lastID = unpinnedRowIDs.last {
+      handleRowAppear(id: lastID)
+      return materializeItemIfStored(withID: lastID)
+    }
+    return pinnedItems.last(where: \.isVisible)
+  }
+
+  @MainActor
+  func visibleItem(withID id: UUID) -> HistoryItemDecorator? {
+    if let pinned = pinnedItems.first(where: { $0.id == id }) {
+      return pinned
+    }
+    guard unpinnedIndexByID[id] != nil else { return nil }
+    handleRowAppear(id: id)
+    return materializeItemIfStored(withID: id)
+  }
+
+  @MainActor
+  func visibleItem(beforeID id: UUID) -> HistoryItemDecorator? {
+    if let pinnedIdx = pinnedItems.firstIndex(where: { $0.id == id }) {
+      guard pinnedIdx > 0 else { return nil }
+      return pinnedItems[pinnedIdx - 1]
+    }
+    guard let unpinnedIdx = unpinnedIndexByID[id] else { return nil }
+    if unpinnedIdx > 0 {
+      let prevID = unpinnedRowIDs[unpinnedIdx - 1]
+      handleRowAppear(id: prevID)
+      return materializeItemIfStored(withID: prevID)
+    }
+    return pinnedItems.last(where: \.isVisible)
+  }
+
+  @MainActor
+  func visibleItem(afterID id: UUID) -> HistoryItemDecorator? {
+    if let pinnedIdx = pinnedItems.firstIndex(where: { $0.id == id }) {
+      if pinnedIdx + 1 < pinnedItems.count {
+        return pinnedItems[pinnedIdx + 1]
+      }
+      guard let firstUnpinnedID = unpinnedRowIDs.first else { return nil }
+      handleRowAppear(id: firstUnpinnedID)
+      return materializeItemIfStored(withID: firstUnpinnedID)
+    }
+    guard let unpinnedIdx = unpinnedIndexByID[id] else { return nil }
+    handleRowAppear(id: id)
+    guard unpinnedIdx + 1 < unpinnedRowIDs.count else { return nil }
+    let nextID = unpinnedRowIDs[unpinnedIdx + 1]
+    handleRowAppear(id: nextID)
+    return materializeItemIfStored(withID: nextID)
+  }
+
+  @MainActor
+  private func nearestVisibleItem(to id: UUID, where predicate: (UUID) -> Bool) -> UUID? {
+    let allVisibleIDs = pinnedItems.map(\.id) + unpinnedRowIDs
+    guard let index = allVisibleIDs.firstIndex(of: id) else { return nil }
+    var offset = 1
+    while index + offset < allVisibleIDs.count || index - offset >= 0 {
+      if index + offset < allVisibleIDs.count {
+        let candidate = allVisibleIDs[index + offset]
+        if predicate(candidate) {
+          return candidate
+        }
+      }
+      if index - offset >= 0 {
+        let candidate = allVisibleIDs[index - offset]
+        if predicate(candidate) {
+          return candidate
+        }
+      }
+      offset += 1
+    }
+    return nil
   }
 
   @MainActor
@@ -1183,7 +2376,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     if let editingItem = appState.editingItem {
-      if let current = storedItem(withID: editingItem.id),
+      if let current = materializeItemIfStored(withID: editingItem.id),
          !current.item.isDeleted,
          current.item.modelContext != nil {
         if current !== editingItem {
@@ -1209,61 +2402,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
 
-  private func updateFilteredItems() {
-    let now = Date.now
-    let activeFilter = filter
-    let matchesFilter: (HistoryItemDecorator) -> Bool = { decorator in
-      activeFilter.isEmpty || activeFilter.matches(decorator, now: now)
-    }
-
-    let pinnedPool: [HistoryItemDecorator]
-    let unpinnedPool: [HistoryItemDecorator]
-
-    switch selectedCategory {
-    case .all:
-      pinnedPool = allPinnedItems.filter(matchesFilter)
-      unpinnedPool = allUnpinnedItems.filter(matchesFilter)
-    case .pinned:
-      pinnedPool = allPinnedItems.filter(matchesFilter)
-      unpinnedPool = []
-    case .text, .image, .file, .link, .video, .audio, .document, .archive, .application:
-      pinnedPool = allPinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
-      unpinnedPool = allUnpinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
-    }
-
-    filteredPinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: pinnedPool)
-    )
-    filteredUnpinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: unpinnedPool)
-    )
-
-    updateUnpinnedShortcuts()
-  }
-
-  private func filteredItems(from results: [Search.SearchResult]) -> [HistoryItemDecorator] {
-    results.map { result in
-      let item = result.object
-      item.highlight(searchQuery, result.ranges)
-
-      return item
-    }
-  }
-
   func storedItem(withID id: UUID) -> HistoryItemDecorator? {
-    firstStoredItem { $0.id == id }
-  }
-
-  private func firstStoredItem(
-    where predicate: (HistoryItemDecorator) -> Bool
-  ) -> HistoryItemDecorator? {
-    allPinnedItems.first(where: predicate) ?? allUnpinnedItems.first(where: predicate)
-  }
-
-  private func insertUnpinned(_ item: HistoryItemDecorator) {
-    let sortedItems = sorter.sort(allUnpinnedItems.map(\.item) + [item.item])
-    guard let index = sortedItems.firstIndex(of: item.item) else { return }
-    allUnpinnedItems.insert(item, at: index)
+    materializedByID[id]
   }
 
   private func updateShortcuts() {
@@ -1280,24 +2420,28 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func updateTitlesForSpecialSymbols() {
+    didToggleSpecialSymbols = true
     let showSpecialSymbols = Defaults[.showSpecialSymbols]
-    for item in ConcatenatedCollection(allPinnedItems, allUnpinnedItems)
-    where !item.item.hasImageContent {
+    for item in materializedByID.values where !item.hasImage {
       item.refreshDisplayTitle(showSpecialSymbols: showSpecialSymbols)
+      syncIndexEntryTitle(id: item.id, newTitle: item.title)
     }
     if isFiltered {
-      updateFilteredItems()
+      scheduleQuery(logPerf: false)
     }
   }
 
+  @MainActor
   private func updateUnpinnedShortcuts() {
-    let shortcutItems = unpinnedItems.filter(\.isVisible)
-    for item in shortcutItems {
-      item.shortcuts = []
+    let topIDs = Array(unpinnedRowIDs.prefix(Self.shortcutSlotCount))
+    let topSet = Set(topIDs)
+    for (id, decorator) in materializedByID where !decorator.isPinned && !topSet.contains(id) && !decorator.shortcuts.isEmpty {
+      decorator.shortcuts = []
     }
 
+    let topDecorators = materializeDecorators(for: topIDs)
     var index = 1
-    for item in shortcutItems.prefix(9) {
+    for item in topDecorators where item.isVisible {
       item.shortcuts = KeyShortcut.create(character: String(index))
       index += 1
     }

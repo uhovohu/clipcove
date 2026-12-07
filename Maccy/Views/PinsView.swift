@@ -9,6 +9,8 @@ struct PinsView: View {
   @Environment(AppState.self) private var appState
 
   var items: [HistoryItemDecorator]
+  var showHexColorSwatch: Bool
+  var showApplicationIcons: Bool
 
   private var isDragAndDropEnabled: Bool {
     appState.history.canReorderPins
@@ -18,17 +20,25 @@ struct PinsView: View {
     if isDragAndDropEnabled {
       LazyVStack(spacing: 0) {
         ForEach(items) { item in
-          HistoryItemView(item: item)
-            .draggableItem(item)
+          HistoryItemView(
+            item: item,
+            showHexColorSwatch: showHexColorSwatch,
+            showApplicationIcons: showApplicationIcons
+          )
+          .draggableItem(item)
         }
       }
       .draggableContainer(
         items: items,
         contentType: PinReorderDrag.contentType,
         dragPreview: { draggedItem in
-          HistoryItemView(item: draggedItem)
-            .background(.regularMaterial)
-            .clipShape(.rect(cornerRadius: Popup.cornerRadius, style: .continuous))
+          HistoryItemView(
+            item: draggedItem,
+            showHexColorSwatch: showHexColorSwatch,
+            showApplicationIcons: showApplicationIcons
+          )
+          .background(.regularMaterial)
+          .clipShape(.rect(cornerRadius: Popup.cornerRadius, style: .continuous))
         },
         moveAction: { source, destination in
           withAnimation(.default.speed(2)) {
@@ -39,7 +49,11 @@ struct PinsView: View {
     } else {
       LazyVStack(spacing: 0) {
         ForEach(items) { item in
-          HistoryItemView(item: item)
+          HistoryItemView(
+            item: item,
+            showHexColorSwatch: showHexColorSwatch,
+            showApplicationIcons: showApplicationIcons
+          )
         }
       }
     }

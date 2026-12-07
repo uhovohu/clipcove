@@ -100,6 +100,32 @@ private struct OverlayScrollViewConfigurator: NSViewRepresentable {
   }
 }
 
+private struct HistoryRowView: View {
+  let id: UUID
+  let showHexColorSwatch: Bool
+  let showApplicationIcons: Bool
+
+  @Environment(AppState.self) private var appState
+
+  var body: some View {
+    if let item = appState.history.rowDecorator(for: id) {
+      HistoryItemView(
+        item: item,
+        showHexColorSwatch: showHexColorSwatch,
+        showApplicationIcons: showApplicationIcons
+      )
+    } else {
+      Color.clear
+        .frame(maxWidth: .infinity)
+        .frame(height: appState.history.estimatedRowHeight(for: id))
+        .id(id)
+        .onAppear {
+          appState.history.handleRowAppear(id: id)
+        }
+    }
+  }
+}
+
 struct HistoryListView: View {
   @Binding var searchQuery: String
 
@@ -107,20 +133,21 @@ struct HistoryListView: View {
   @Environment(ModifierFlags.self) private var modifierFlags
   @Environment(\.scenePhase) private var scenePhase
 
-  @Default(.previewDelay) private var previewDelay
+  @Default(.showHexColorSwatch) private var showHexColorSwatch
+  @Default(.showApplicationIcons) private var showApplicationIcons
   @State private var pinnedContentHeight: CGFloat = 0
+  @State private var measuredListHeight: CGFloat = 0
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.pinnedItems
   }
-  private var unpinnedItems: [HistoryItemDecorator] {
-    appState.history.unpinnedItems
-  }
   private var showPinnedSeparately: Bool {
     appState.history.selectedCategory == .all
   }
-  private var scrollItems: [HistoryItemDecorator] {
-    showPinnedSeparately ? unpinnedItems : Array(appState.history.items)
+  private var scrollRowIDs: [UUID] {
+    showPinnedSeparately
+      ? appState.history.unpinnedRowIDs
+      : (pinnedItems.map(\.id) + appState.history.unpinnedRowIDs)
   }
 
   private var pinsVisible: Bool {
@@ -156,9 +183,47 @@ struct HistoryListView: View {
       .padding(.top, Popup.verticalSeparatorPadding)
   }
 
+  private func effectiveListHeight(
+    measured: CGFloat,
+    scrollTopPadding: CGFloat,
+    scrollBottomPadding: CGFloat
+  ) -> CGFloat {
+    let exactHeight = appState.history.estimatedScrollListHeight(
+      rowIDs: scrollRowIDs,
+      topPadding: scrollTopPadding,
+      bottomPadding: scrollBottomPadding,
+      maxHeight: Popup.maxHeight
+    )
+    return max(measured, exactHeight)
+  }
+
+  private func syncPopupHeightIfNeeded(
+    measured: CGFloat,
+    scrollTopPadding: CGFloat,
+    scrollBottomPadding: CGFloat,
+    force: Bool = false
+  ) {
+    guard appState.popup.headerHeight > 0 else { return }
+    let height = effectiveListHeight(
+      measured: measured,
+      scrollTopPadding: scrollTopPadding,
+      scrollBottomPadding: scrollBottomPadding
+    )
+    if force || appState.popup.needsResize {
+      appState.popup.resize(height: height)
+      return
+    }
+    guard appState.popup.isPresented else { return }
+    let targetHeight = appState.popup.preferredHeight(for: appState.popup.suitableHeight(for: height))
+    let currentHeight = appState.appDelegate?.popover.contentHeight ?? 0
+    if abs(targetHeight - currentHeight) >= 0.5 {
+      appState.popup.resize(height: height)
+    }
+  }
+
   var body: some View {
     let topPinsVisible = pinsVisible
-    let historyEmpty = scrollItems.isEmpty
+    let historyEmpty = scrollRowIDs.isEmpty
     let topSeparatorVisible = !historyEmpty && topPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = Popup.verticalPadding
@@ -167,7 +232,7 @@ struct HistoryListView: View {
       scrollTopPadding: scrollTopPadding,
       scrollBottomPadding: scrollBottomPadding
     )
-    let estimatedMinPinnedHeight = CGFloat(pinnedItems.count) * Popup.itemHeight
+    let estimatedMinPinnedHeight = appState.history.estimatedPinnedHeight(maxHeight: pinnedMaxHeight + 1)
     let shouldScrollPins = topPinsVisible
       && (pinnedContentHeight > pinnedMaxHeight || estimatedMinPinnedHeight > pinnedMaxHeight)
 
@@ -176,36 +241,44 @@ struct HistoryListView: View {
         if shouldScrollPins {
           ScrollView {
             ScrollViewReader { proxy in
-              PinsView(items: pinnedItems)
-                .padding(.horizontal, Popup.horizontalPadding)
-                .background(OverlayScrollViewConfigurator(registerWithPreview: false))
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-                  pinnedContentHeight = height
+              PinsView(
+                items: pinnedItems,
+                showHexColorSwatch: showHexColorSwatch,
+                showApplicationIcons: showApplicationIcons
+              )
+              .padding(.horizontal, Popup.horizontalPadding)
+              .background(OverlayScrollViewConfigurator(registerWithPreview: false))
+              .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                pinnedContentHeight = height
+              }
+              .task(id: appState.navigator.scrollTarget) {
+                guard let target = appState.navigator.scrollTarget,
+                      pinnedItems.contains(where: { $0.id == target }) else {
+                  return
                 }
-                .task(id: appState.navigator.scrollTarget) {
-                  guard let target = appState.navigator.scrollTarget,
-                        pinnedItems.contains(where: { $0.id == target }) else {
-                    return
-                  }
 
-                  try? await Task.sleep(for: .milliseconds(10))
-                  guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: .milliseconds(10))
+                guard !Task.isCancelled else { return }
 
-                  if let selection = appState.navigator.scrollTarget,
-                     pinnedItems.contains(where: { $0.id == selection }) {
-                    proxy.scrollTo(selection)
-                    appState.navigator.scrollTarget = nil
-                  }
+                if let selection = appState.navigator.scrollTarget,
+                   pinnedItems.contains(where: { $0.id == selection }) {
+                  proxy.scrollTo(selection)
+                  appState.navigator.scrollTarget = nil
                 }
+              }
             }
           }
           .frame(height: pinnedMaxHeight)
         } else {
-          PinsView(items: pinnedItems)
-            .padding(.horizontal, Popup.horizontalPadding)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-              pinnedContentHeight = height
-            }
+          PinsView(
+            items: pinnedItems,
+            showHexColorSwatch: showHexColorSwatch,
+            showApplicationIcons: showApplicationIcons
+          )
+          .padding(.horizontal, Popup.horizontalPadding)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+            pinnedContentHeight = height
+          }
         }
       }
 
@@ -232,14 +305,26 @@ struct HistoryListView: View {
     ScrollView {
       ScrollViewReader { proxy in
         LazyVStack(spacing: 0) {
-          ForEach(scrollItems) { item in
-            HistoryItemView(item: item)
+          ForEach(scrollRowIDs, id: \.self) { rowID in
+            HistoryRowView(
+              id: rowID,
+              showHexColorSwatch: showHexColorSwatch,
+              showApplicationIcons: showApplicationIcons
+            )
           }
         }
         .padding(.horizontal, Popup.horizontalPadding)
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
         .background(OverlayScrollViewConfigurator())
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+          measuredListHeight = newHeight
+          syncPopupHeightIfNeeded(
+            measured: newHeight,
+            scrollTopPadding: scrollTopPadding,
+            scrollBottomPadding: scrollBottomPadding
+          )
+        }
         .task(id: appState.navigator.scrollTarget) {
           guard let target = appState.navigator.scrollTarget else { return }
           if shouldScrollPins && pinnedItems.contains(where: { $0.id == target }) {
@@ -269,18 +354,38 @@ struct HistoryListView: View {
             appState.preview.cancelAutoOpen()
           }
         }
-        // Calculate the total height inside a scroll view.
-        .background {
-          GeometryReader { geo in
-            Color.clear
-              .task(id: appState.popup.needsResize) {
-                try? await Task.sleep(for: .milliseconds(10))
-                guard !Task.isCancelled else { return }
+        .onChange(of: appState.popup.headerHeight) {
+          syncPopupHeightIfNeeded(
+            measured: measuredListHeight,
+            scrollTopPadding: scrollTopPadding,
+            scrollBottomPadding: scrollBottomPadding
+          )
+        }
+        .onChange(of: appState.popup.categoryHeight) {
+          syncPopupHeightIfNeeded(
+            measured: measuredListHeight,
+            scrollTopPadding: scrollTopPadding,
+            scrollBottomPadding: scrollBottomPadding
+          )
+        }
+        .onChange(of: appState.popup.extraTopHeight) {
+          syncPopupHeightIfNeeded(
+            measured: measuredListHeight,
+            scrollTopPadding: scrollTopPadding,
+            scrollBottomPadding: scrollBottomPadding
+          )
+        }
+        .task(id: appState.popup.needsResize) {
+          try? await Task.sleep(for: .milliseconds(10))
+          guard !Task.isCancelled else { return }
 
-                if appState.popup.needsResize {
-                  appState.popup.resize(height: geo.size.height)
-                }
-              }
+          if appState.popup.needsResize {
+            syncPopupHeightIfNeeded(
+              measured: measuredListHeight,
+              scrollTopPadding: scrollTopPadding,
+              scrollBottomPadding: scrollBottomPadding,
+              force: true
+            )
           }
         }
       }

@@ -56,11 +56,13 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var id: ID
   var selectionId: UUID
   var appIcon: ApplicationImage?
+  var isImage: Bool = false
   var image: NSImage?
   var accessoryImage: NSImage?
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
   var isSelected: Bool
+  var showIcons: Bool = false
   var isMultiSelecting: Bool = false
   var canMultiSelect: Bool = true
   var multiSelectOrder: Int?
@@ -69,7 +71,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var accessibilityLabel: String = ""
   @ViewBuilder var title: () -> Title
 
-  @Default(.showApplicationIcons) private var showIcons
   @Environment(AppState.self) private var appState
   @Environment(ModifierFlags.self) private var modifierFlags
 
@@ -107,6 +108,14 @@ struct ListItemView<Title: View, ID: Hashable>: View {
           .scaledToFill()
           .frame(width: Popup.thumbnailSize, height: Popup.thumbnailSize)
           .clipShape(RoundedRectangle(cornerRadius: Popup.thumbnailCornerRadius, style: .continuous))
+          .accessibilityIdentifier("copy-history-item")
+          .accessibilityHidden(true)
+          .padding(.trailing, 5)
+          .padding(.vertical, Popup.thumbnailVerticalPadding)
+      } else if isImage {
+        RoundedRectangle(cornerRadius: Popup.thumbnailCornerRadius, style: .continuous)
+          .fill(Color.primary.opacity(0.06))
+          .frame(width: Popup.thumbnailSize, height: Popup.thumbnailSize)
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)

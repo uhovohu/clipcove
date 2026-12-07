@@ -1,7 +1,9 @@
 import AppKit.NSWorkspace
 import Defaults
 import Foundation
+import ImageIO
 import Observation
+import os
 import Sauce
 
 @Observable
@@ -26,61 +28,105 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var isSelected: Bool = false
   var shortcuts: [KeyShortcut] = []
 
+  @ObservationIgnored
+  private(set) var kindFlags: HistoryItemKindFlags
+
   var application: String? {
-    if item.universalClipboard {
-      return "iCloud"
-    }
-
-    guard let bundle = item.application,
-      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
-    else {
-      return nil
-    }
-
-    return url.deletingPathExtension().lastPathComponent
+    ApplicationImageCache.shared.applicationName(
+      universalClipboard: kindFlags.contains(.universalClipboard),
+      application: item.application
+    )
   }
 
-  var hasImage: Bool { item.image != nil }
-  var hasFileURLs: Bool { !item.fileURLs.isEmpty }
+  var hasImage: Bool { kindFlags.contains(.hasImage) }
+  var hasFileURLs: Bool { kindFlags.contains(.hasFile) }
   var hasPlainText: Bool { item.text != nil }
-  var hasRichText: Bool { item.rtf != nil || item.html != nil }
+  var hasRichText: Bool { item.rtfData != nil || item.htmlData != nil }
 
   var canMultiSelect: Bool {
-    guard !item.hasImageContent, item.fileURLs.isEmpty else {
+    guard !hasImage, !hasFileURLs, kindFlags.contains(.hasText) else {
       return false
+    }
+    if !title.isEmpty {
+      return true
     }
     if let text = item.text, !text.isEmpty {
       return true
     }
-    return item.hasTextContent && !previewText.string.isEmpty
+    return !previewText.string.isEmpty
   }
 
   var multiSelectPlainText: String? {
-    guard !item.hasImageContent, item.fileURLs.isEmpty else {
-      return nil
-    }
-    if let text = item.text, !text.isEmpty {
-      return text
-    }
-    if let rtfText = item.rtf?.string, !rtfText.isEmpty {
-      return rtfText
-    }
-    if let htmlText = item.html?.string, !htmlText.isEmpty {
-      return htmlText
-    }
-    return nil
+    item.multiSelectPlainText
   }
 
-  var previewImageGenerationTask: Task<(), Error>?
-  var thumbnailImageGenerationTask: Task<(), Error>?
+  nonisolated private final class CancelFlag: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: false)
+    var isCancelled: Bool { state.withLock { $0 } }
+    func cancel() { state.withLock { $0 = true } }
+  }
+
+  nonisolated private static let imageDecodeQueue = DispatchQueue(
+    label: "org.p0deje.Maccy.imageDecode",
+    qos: .utility
+  )
+
+  @ObservationIgnored
+  var previewImageGenerationTask: Task<Void, Never>?
+  @ObservationIgnored
+  private var thumbnailCancelFlag: CancelFlag?
   var previewImage: NSImage?
-  private(set) var previewText = SizedString("")
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
   @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
+  private var isPreviewTextLoaded = false
+  private var storedPreviewText = SizedString("")
+
+  var previewText: SizedString {
+    if !isPreviewTextLoaded {
+      isPreviewTextLoaded = true
+      synchronizeItemText()
+    }
+    return storedPreviewText
+  }
+
+  @ObservationIgnored
+  private var cachedImageSizeString: String?
+  @ObservationIgnored
+  private var didResolveImageSizeString = false
+
+  var imageSize: String? {
+    guard hasImage else { return nil }
+    if !didResolveImageSizeString {
+      didResolveImageSizeString = true
+      let byteCount: Int64?
+      if let sqlCount = HistoryIndexLoader.loadImageByteCount(sqliteURL: Storage.shared.url, itemID: id) {
+        byteCount = sqlCount
+      } else {
+        byteCount = item.imageData.map { Int64($0.count) }
+      }
+      cachedImageSizeString = byteCount.map {
+        ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+      }
+    }
+    return cachedImageSizeString
+  }
+
+  @ObservationIgnored
+  private var cachedImagePixelSize: NSSize?
+  @ObservationIgnored
+  private var didResolveImagePixelSize = false
+
+  var imagePixelSize: NSSize? {
+    guard hasImage else { return nil }
+    if !didResolveImagePixelSize {
+      didResolveImagePixelSize = true
+      if let data = HistoryIndexLoader.loadImageData(sqliteURL: Storage.shared.url, itemID: id) ?? item.imageData {
+        cachedImagePixelSize = Self.readPixelSize(from: data)
+      }
+    }
+    return cachedImagePixelSize
   }
 
   // 10k characters seems to be more than enough on large displays
@@ -88,7 +134,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   /// Full, untruncated OCR text for image items.
   var extractedText: String? {
-    guard item.hasImageContent else { return nil }
+    guard hasImage else { return nil }
     let raw = item.title
     return raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : raw
   }
@@ -105,15 +151,18 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
-      let size = image.pixelSize
-      parts.append(
-        String(
-          format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
-          Int(size.width),
-          Int(size.height)
+    if hasImage {
+      if let size = cachedImagePixelSize {
+        parts.append(
+          String(
+            format: NSLocalizedString("history_item_image_accessibility_label_no_app", comment: ""),
+            Int(size.width),
+            Int(size.height)
+          )
         )
-      )
+      } else {
+        parts.append(NSLocalizedString("history_item_image_accessibility_generic", comment: ""))
+      }
     } else {
       parts.append(title)
     }
@@ -126,16 +175,37 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return parts.joined(separator: ", ")
   }
 
-  init(_ item: HistoryItem, shortcuts: [KeyShortcut] = []) {
-    self.id = item.ensureStableID()
-    self.item = item
-    self.shortcuts = shortcuts
-    self.title = item.displayTitle()
-    self.applicationImage = ApplicationImageCache.shared.getImage(item: item)
+  init(_ item: HistoryItem, indexEntry: HistoryIndexEntry? = nil, shortcuts: [KeyShortcut] = []) {
+    if let indexEntry {
+      self.id = indexEntry.id
+      self.item = item
+      self.shortcuts = shortcuts
+      self.kindFlags = indexEntry.flags
+      self.title = indexEntry.title
+      self.applicationImage = ApplicationImageCache.shared.getImage(
+        universalClipboard: indexEntry.flags.contains(.universalClipboard),
+        application: indexEntry.application
+      )
+    } else {
+      let entry = HistoryIndexEntry.make(from: item)
+      self.id = entry.id
+      self.item = item
+      self.shortcuts = shortcuts
+      self.kindFlags = entry.flags
+      self.title = entry.title
+      self.applicationImage = ApplicationImageCache.shared.getImage(
+        universalClipboard: entry.flags.contains(.universalClipboard),
+        application: entry.application
+      )
+    }
 
     synchronizeItemPin()
     synchronizeItemTitle()
-    synchronizeItemText()
+  }
+
+  deinit {
+    thumbnailCancelFlag?.cancel()
+    previewImageGenerationTask?.cancel()
   }
 
   func refreshDisplayTitle(showSpecialSymbols: Bool = Defaults[.showSpecialSymbols]) {
@@ -145,25 +215,95 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     }
   }
 
+  func updateKindFlags(_ flags: HistoryItemKindFlags) {
+    kindFlags = flags
+  }
+
+  func invalidateCachedContent() {
+    isPreviewTextLoaded = false
+    storedPreviewText = SizedString("")
+    cachedImageSizeString = nil
+    didResolveImageSizeString = false
+    cachedImagePixelSize = nil
+    didResolveImagePixelSize = false
+  }
+
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard thumbnailImage == nil else {
       return
     }
-    guard thumbnailImageGenerationTask == nil else {
+    guard thumbnailCancelFlag == nil else {
       return
     }
-    thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+
+    let itemID = self.id
+    let sqliteURL = Storage.shared.url
+    let targetSize = Self.thumbnailImageSize
+    let isUniversalClipboard = kindFlags.contains(.universalClipboard)
+    let cancelFlag = CancelFlag()
+    thumbnailCancelFlag = cancelFlag
+
+    Self.imageDecodeQueue.async { [weak self] in
+      guard !cancelFlag.isCancelled else { return }
+
+      if let sqlData = HistoryIndexLoader.loadImageData(sqliteURL: sqliteURL, itemID: itemID) {
+        guard !cancelFlag.isCancelled else { return }
+        let decoded = Self.decodeImage(from: sqlData, fileURL: nil, maxSize: targetSize)
+        guard !cancelFlag.isCancelled else { return }
+        DispatchQueue.main.async { [weak self] in
+          MainActor.assumeIsolated {
+            guard let self, self.thumbnailCancelFlag === cancelFlag, !cancelFlag.isCancelled else { return }
+            if let pixelSize = decoded.pixelSize {
+              self.cachedImagePixelSize = pixelSize
+              self.didResolveImagePixelSize = true
+            }
+            self.thumbnailImage = decoded.image
+            self.thumbnailCancelFlag = nil
+          }
+        }
+        return
+      }
+
+      // Fallback for universal clipboard JPEG file URLs or newly inserted items not yet flushed to SQLite.
+      DispatchQueue.main.async { [weak self] in
+        MainActor.assumeIsolated {
+          guard let self, self.thumbnailCancelFlag === cancelFlag, !cancelFlag.isCancelled else { return }
+          let fallbackData = self.item.pasteboardImageData
+          let fallbackURL = (fallbackData == nil && isUniversalClipboard)
+            ? self.item.universalClipboardImageURL
+            : nil
+          guard fallbackData != nil || fallbackURL != nil else {
+            self.thumbnailCancelFlag = nil
+            return
+          }
+          Self.imageDecodeQueue.async { [weak self] in
+            guard !cancelFlag.isCancelled else { return }
+            let decoded = Self.decodeImage(from: fallbackData, fileURL: fallbackURL, maxSize: targetSize)
+            guard !cancelFlag.isCancelled else { return }
+            DispatchQueue.main.async { [weak self] in
+              MainActor.assumeIsolated {
+                guard let self, self.thumbnailCancelFlag === cancelFlag, !cancelFlag.isCancelled else { return }
+                if let pixelSize = decoded.pixelSize {
+                  self.cachedImagePixelSize = pixelSize
+                  self.didResolveImagePixelSize = true
+                }
+                self.thumbnailImage = decoded.image
+                self.thumbnailCancelFlag = nil
+              }
+            }
+          }
+        }
+      }
     }
   }
 
   @MainActor
   func ensurePreviewImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard previewImage == nil else {
@@ -172,8 +312,44 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     guard previewImageGenerationTask == nil else {
       return
     }
-    previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
+
+    let itemID = self.id
+    let sqliteURL = Storage.shared.url
+    let targetSize = Self.previewImageSize
+    let isUniversalClipboard = kindFlags.contains(.universalClipboard)
+
+    previewImageGenerationTask = Task { @MainActor [weak self] in
+      guard let self else { return }
+
+      var decoded = await Self.decodeFromSQLiteOnQueue(
+        sqliteURL: sqliteURL,
+        itemID: itemID,
+        maxSize: targetSize
+      )
+
+      guard !Task.isCancelled else { return }
+
+      if decoded.image == nil {
+        let fallbackData = self.item.pasteboardImageData
+        let fallbackURL = (fallbackData == nil && isUniversalClipboard)
+          ? self.item.universalClipboardImageURL
+          : nil
+        if fallbackData != nil || fallbackURL != nil {
+          decoded = await Self.decodeFallbackOnQueue(
+            data: fallbackData,
+            fileURL: fallbackURL,
+            maxSize: targetSize
+          )
+        }
+      }
+
+      guard !Task.isCancelled else { return }
+      if let pixelSize = decoded.pixelSize {
+        self.cachedImagePixelSize = pixelSize
+        self.didResolveImagePixelSize = true
+      }
+      self.previewImage = decoded.image
+      self.previewImageGenerationTask = nil
     }
   }
 
@@ -183,46 +359,118 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return image
     }
     ensurePreviewImage()
-    _ = await previewImageGenerationTask?.result
+    await previewImageGenerationTask?.value
     return previewImage
   }
 
   @MainActor
   func cleanupImages() {
-    thumbnailImageGenerationTask?.cancel()
+    thumbnailCancelFlag?.cancel()
+    thumbnailCancelFlag = nil
     previewImageGenerationTask?.cancel()
+    previewImageGenerationTask = nil
     thumbnailImage?.recache()
     previewImage?.recache()
     thumbnailImage = nil
     previewImage = nil
     item.clearDecodedImageCache()
+    invalidateCachedContent()
   }
 
-  @MainActor
-  private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
+  nonisolated private static func decodeFromSQLiteOnQueue(
+    sqliteURL: URL,
+    itemID: UUID,
+    maxSize: NSSize
+  ) async -> (image: NSImage?, pixelSize: NSSize?) {
+    let cancelled = OSAllocatedUnfairLock(initialState: false)
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        Self.imageDecodeQueue.async {
+          guard !cancelled.withLock({ $0 }) else {
+            continuation.resume(returning: (nil, nil))
+            return
+          }
+          guard let sqlData = HistoryIndexLoader.loadImageData(sqliteURL: sqliteURL, itemID: itemID) else {
+            continuation.resume(returning: (nil, nil))
+            return
+          }
+          guard !cancelled.withLock({ $0 }) else {
+            continuation.resume(returning: (nil, nil))
+            return
+          }
+          let result = Self.decodeImage(from: sqlData, fileURL: nil, maxSize: maxSize)
+          continuation.resume(returning: result)
+        }
+      }
+    } onCancel: {
+      cancelled.withLock { $0 = true }
     }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
   }
 
-  @MainActor
-  private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
+  nonisolated private static func decodeFallbackOnQueue(
+    data: Data?,
+    fileURL: URL?,
+    maxSize: NSSize
+  ) async -> (image: NSImage?, pixelSize: NSSize?) {
+    let cancelled = OSAllocatedUnfairLock(initialState: false)
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        Self.imageDecodeQueue.async {
+          guard !cancelled.withLock({ $0 }) else {
+            continuation.resume(returning: (nil, nil))
+            return
+          }
+          let result = Self.decodeImage(from: data, fileURL: fileURL, maxSize: maxSize)
+          continuation.resume(returning: result)
+        }
+      }
+    } onCancel: {
+      cancelled.withLock { $0 = true }
     }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
   }
 
   @MainActor
   func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
+    guard hasImage else { return }
+    let rawData = item.imageData
+    let fallbackFileURL: URL? = rawData == nil ? item.fileURLs.first : nil
+    let previewDecoded = Self.decodeImage(from: rawData, fileURL: fallbackFileURL, maxSize: Self.previewImageSize)
+    let thumbDecoded = Self.decodeImage(from: rawData, fileURL: fallbackFileURL, maxSize: Self.thumbnailImageSize)
+    if let pixelSize = previewDecoded.pixelSize ?? thumbDecoded.pixelSize {
+      cachedImagePixelSize = pixelSize
+      didResolveImagePixelSize = true
+    }
+    previewImage = previewDecoded.image
+    thumbnailImage = thumbDecoded.image
+  }
+
+  func highlight(_ query: String, nsRanges: [NSRange]) {
+    guard !query.isEmpty, !title.isEmpty, !nsRanges.isEmpty else {
+      if attributedTitle != nil {
+        attributedTitle = nil
+      }
+      return
+    }
+
+    let shortened = title.shortened(to: 500)
+    let shortenedUTF16Length = (shortened as NSString).length
+    let ranges: [Range<String.Index>] = nsRanges.compactMap { nsRange in
+      guard nsRange.location != NSNotFound,
+            nsRange.location < shortenedUTF16Length else {
+        return nil
+      }
+      let clampedLength = min(nsRange.length, shortenedUTF16Length - nsRange.location)
+      guard clampedLength > 0 else { return nil }
+      return Range(NSRange(location: nsRange.location, length: clampedLength), in: shortened)
+    }
+    highlight(query, ranges)
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
     guard !query.isEmpty, !title.isEmpty else {
-      attributedTitle = nil
+      if attributedTitle != nil {
+        attributedTitle = nil
+      }
       return
     }
 
@@ -248,7 +496,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   private func synchronizeItemPin() {
-    _ = withObservationTracking {
+    withObservationTracking {
       _ = item.pin
       _ = item.isPinned
     } onChange: { [weak self] in
@@ -267,25 +515,103 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   private func synchronizeItemTitle() {
-    _ = withObservationTracking {
+    withObservationTracking {
       _ = item.title
       _ = item.customTitle
     } onChange: { [weak self] in
       DispatchQueue.main.async {
         guard let self else { return }
         self.refreshDisplayTitle()
+        History.shared.syncIndexEntryTitle(id: self.id, newTitle: self.title)
         self.synchronizeItemTitle()
       }
     }
   }
 
   private func synchronizeItemText() {
-    previewText = withObservationTracking {
+    storedPreviewText = withObservationTracking {
       SizedString(item.previewableText, maxParagraphBytes: Self.previewMaxParagraphSize)
     } onChange: { [weak self] in
       DispatchQueue.main.async { [weak self] in
-        self?.synchronizeItemText()
+        guard let self, self.isPreviewTextLoaded else { return }
+        self.synchronizeItemText()
       }
     }
+  }
+
+  nonisolated private static func readPixelSize(from data: Data) -> NSSize? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+      return nil
+    }
+    return readPixelSize(from: source)
+  }
+
+  nonisolated private static func readPixelSize(from source: CGImageSource) -> NSSize? {
+    guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = props[kCGImagePropertyPixelWidth] as? CGFloat,
+          let height = props[kCGImagePropertyPixelHeight] as? CGFloat,
+          width > 0, height > 0 else {
+      return nil
+    }
+    if let orientation = props[kCGImagePropertyOrientation] as? UInt32,
+       orientation >= 5 && orientation <= 8 {
+      return NSSize(width: height, height: width)
+    }
+    return NSSize(width: width, height: height)
+  }
+
+  nonisolated private static func decodeImage(
+    from data: Data?,
+    fileURL: URL?,
+    maxSize: NSSize
+  ) -> (image: NSImage?, pixelSize: NSSize?) {
+    guard let imageData = data ?? fileURL.flatMap({ try? Data(contentsOf: $0) }) else {
+      return (nil, nil)
+    }
+
+    if let source = CGImageSourceCreateWithData(imageData as CFData, nil) {
+      let pixelSize = readPixelSize(from: source)
+      let maxTargetDimension = Int(ceil(max(maxSize.width, maxSize.height)))
+      let shouldDownsample: Bool
+      if let pixelSize {
+        shouldDownsample = pixelSize.width > maxSize.width || pixelSize.height > maxSize.height
+      } else {
+        shouldDownsample = true
+      }
+
+      if shouldDownsample {
+        let options: [CFString: Any] = [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceShouldCacheImmediately: true,
+          kCGImageSourceThumbnailMaxPixelSize: maxTargetDimension
+        ]
+        if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+          let nsImage = NSImage(
+            cgImage: cgImage,
+            size: NSSize(width: cgImage.width, height: cgImage.height)
+          )
+          return (nsImage, pixelSize ?? NSSize(width: cgImage.width, height: cgImage.height))
+        }
+      } else {
+        let options: [CFString: Any] = [
+          kCGImageSourceShouldCacheImmediately: true
+        ]
+        if let cgImage = CGImageSourceCreateImageAtIndex(source, 0, options as CFDictionary) {
+          let nsImage = NSImage(
+            cgImage: cgImage,
+            size: NSSize(width: cgImage.width, height: cgImage.height)
+          )
+          return (nsImage, pixelSize ?? NSSize(width: cgImage.width, height: cgImage.height))
+        }
+      }
+    }
+
+    // Fallback for non-CGImageSource formats (e.g. vector/PDF representations).
+    if let fallbackImage = NSImage(data: imageData) {
+      let pixelSize = fallbackImage.pixelSize
+      return (fallbackImage.resized(to: maxSize), pixelSize)
+    }
+    return (nil, nil)
   }
 }

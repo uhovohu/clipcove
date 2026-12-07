@@ -89,11 +89,11 @@ struct PreviewItemView: View {
         .lineLimit(1)
       }
 
-      if item.hasImage, let image = item.item.image {
+      if item.hasImage, let pixelSize = item.imagePixelSize {
         HStack(spacing: 3) {
           Text("Dimensions", tableName: "PreviewItemView")
             .fixedSize(horizontal: true, vertical: false)
-          Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
+          Text("\(Int(pixelSize.width))×\(Int(pixelSize.height))")
         }
         .lineLimit(1)
       }

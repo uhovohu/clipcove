@@ -129,13 +129,13 @@ class HistoryItem {
     let pasteboardImageData = contentData(Self.imageTypes)
     let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
     guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
-      Task {
+      let itemID = ensureStableID()
+      Task { @MainActor in
         if let recognizedText = await Self.recognizeText(
           imageData: pasteboardImageData,
           fileURL: universalClipboardImageURL
         ) {
-          guard !self.isDeleted, self.modelContext != nil else { return }
-          self.title = recognizedText
+          History.shared.applyRecognizedText(recognizedText, forItemID: itemID)
         }
       }
       return ""
@@ -251,12 +251,8 @@ class HistoryItem {
     contentData([.string, .rtf, .html]) != nil
   }
 
-  var isLink: Bool {
-    guard !hasImageContent, fileURLs.isEmpty else {
-      return false
-    }
-
-    let raw = (text ?? previewableText).trimmingCharacters(in: .whitespacesAndNewlines)
+  nonisolated static func isLinkString(_ rawText: String) -> Bool {
+    let raw = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !raw.isEmpty, raw.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
       return false
     }
@@ -269,6 +265,48 @@ class HistoryItem {
     }
 
     return host.contains(".") || host.lowercased() == "localhost"
+  }
+
+  var isLink: Bool {
+    guard !hasImageContent, fileURLs.isEmpty else {
+      return false
+    }
+
+    return Self.isLinkString(text ?? previewableText)
+  }
+
+  var multiSelectPlainText: String? {
+    guard !hasImageContent, fileURLs.isEmpty else {
+      return nil
+    }
+    if let text, !text.isEmpty {
+      return text
+    }
+    if let rtfText = rtf?.string, !rtfText.isEmpty {
+      return rtfText
+    }
+    if let htmlText = html?.string, !htmlText.isEmpty {
+      return htmlText
+    }
+    return nil
+  }
+
+  var primaryImageContentSignature: (type: String, byteCount: Int)? {
+    for content in contents {
+      if Self.imageTypes.contains(NSPasteboard.PasteboardType(content.type)),
+         let value = content.value {
+        return (content.type, value.count)
+      }
+    }
+    return nil
+  }
+
+  var pasteboardImageData: Data? {
+    contentData(Self.imageTypes)
+  }
+
+  var universalClipboardImageURL: URL? {
+    universalClipboardImage ? fileURLs.first : nil
   }
 
   var imageData: Data? {

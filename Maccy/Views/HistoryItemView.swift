@@ -1,14 +1,15 @@
-import Defaults
+import AppKit
 import SwiftUI
 
 struct HistoryItemView: View {
   @Bindable var item: HistoryItemDecorator
+  var showHexColorSwatch: Bool
+  var showApplicationIcons: Bool
 
-  @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
 
   private var colorSwatchImage: NSImage? {
-    guard showHexColorSwatch else { return nil }
+    guard showHexColorSwatch, !item.hasImage else { return nil }
     return ColorImage.from(item.title)
   }
 
@@ -29,11 +30,13 @@ struct HistoryItemView: View {
       id: item.id,
       selectionId: item.id,
       appIcon: item.applicationImage,
+      isImage: item.hasImage,
       image: item.thumbnailImage,
-      accessoryImage: item.thumbnailImage != nil ? nil : colorSwatchImage,
+      accessoryImage: item.hasImage ? nil : colorSwatchImage,
       attributedTitle: item.attributedTitle,
       shortcuts: [],
       isSelected: item.isSelected,
+      showIcons: showApplicationIcons,
       isMultiSelecting: appState.isMultiSelecting,
       canMultiSelect: item.canMultiSelect,
       multiSelectOrder: appState.multiSelectOrder(for: item.id),
@@ -51,6 +54,7 @@ struct HistoryItemView: View {
     )
     .onAppear {
       item.ensureThumbnailImage()
+      appState.history.handleRowAppear(id: item.id)
     }
     .accessibilityAction(named: Text(item.isPinned ? "history_item_unpin_action" : "history_item_pin_action")) {
       appState.history.togglePin(item)

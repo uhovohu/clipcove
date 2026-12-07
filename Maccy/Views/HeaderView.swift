@@ -530,6 +530,9 @@ struct HeaderView: View {
     .animation(.default.speed(3), value: appState.navigator.leadSelection)
     .background(.clear)
     .readHeight(appState, into: \.popup.headerHeight)
+    .onChange(of: appState.popup.headerHeight) {
+      appState.popup.needsResize = true
+    }
   }
 }
 

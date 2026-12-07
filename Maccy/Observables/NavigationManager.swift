@@ -70,14 +70,16 @@ class NavigationManager {
     }
   }
 
-  var isFirstItemHighlighted: Bool { history.firstVisibleItem == leadHistoryItem }
+  @MainActor
+  var isFirstItemHighlighted: Bool { history.firstVisibleNavItem == leadHistoryItem }
 
   private func scroll(to id: UUID?, item: HistoryItemDecorator? = nil) {
     scrollTarget = id
   }
 
+  @MainActor
   func select(id: UUID) {
-    if let item = history.items.first(where: { $0.id == id }) {
+    if let item = history.visibleItem(withID: id) {
       select(item: item)
     } else {
       select(item: nil)
@@ -91,8 +93,9 @@ class NavigationManager {
     }
   }
 
+  @MainActor
   func selectWithoutScrolling(id: UUID) {
-    if let item = history.items.first(where: { $0.id == id }) {
+    if let item = history.visibleItem(withID: id) {
       selectWithoutScrolling(item: item)
     } else {
       selectWithoutScrolling(item: nil)
@@ -108,40 +111,40 @@ class NavigationManager {
     select(item: item)
   }
 
+  @MainActor
   func highlightFirst() {
-    if let item = history.firstVisibleItem {
+    if let item = history.firstVisibleNavItem {
       selectFromKeyboardNavigation(item: item)
     } else {
       selectFromKeyboardNavigation(item: nil)
     }
   }
 
+  @MainActor
   func highlightPrevious() {
     guard let lead = leadSelection else { return }
 
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = history.visibleItem(before: historyItem) {
-        selectFromKeyboardNavigation(item: nextItem)
-      } else {
-        highlightFirst()
-      }
+    if let nextItem = history.visibleItem(beforeID: lead) {
+      selectFromKeyboardNavigation(item: nextItem)
+    } else {
+      highlightFirst()
     }
   }
 
+  @MainActor
   func highlightNext(allowCycle: Bool = false) {
     guard let lead = leadSelection else { return }
 
-    if let historyItem = history.firstVisibleItem(where: { $0.id == lead }) {
-      if let nextItem = history.visibleItem(after: historyItem) {
-        selectFromKeyboardNavigation(item: nextItem)
-      } else if allowCycle {
-        highlightFirst()
-      }
+    if let nextItem = history.visibleItem(afterID: lead) {
+      selectFromKeyboardNavigation(item: nextItem)
+    } else if allowCycle {
+      highlightFirst()
     }
   }
 
+  @MainActor
   func highlightLast() {
-    if let item = history.lastVisibleItem {
+    if let item = history.lastVisibleNavItem {
       selectFromKeyboardNavigation(item: item)
     }
   }

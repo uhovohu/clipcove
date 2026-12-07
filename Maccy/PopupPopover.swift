@@ -104,9 +104,13 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     }
 
     let appState = AppState.shared
+    appState.history.cancelScheduledPopupCloseCleanup()
     appState.popup.resetSearchFocus()
 
-    let targetHeight = appState.popup.preferredHeight(for: height)
+    let resolvedHeight = (height > 0 && !appState.popup.needsResize)
+      ? height
+      : appState.popup.estimatedInitialHeight()
+    let targetHeight = appState.popup.preferredHeight(for: resolvedHeight)
     popover.contentSize = NSSize(width: Popup.width, height: targetHeight)
     appState.popup.needsResize = true
 
@@ -163,6 +167,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   }
 
   func popoverWillShow(_ notification: Notification) {
+    AppState.shared.history.cancelScheduledPopupCloseCleanup()
     AppState.shared.popup.isPresented = true
   }
 
@@ -200,6 +205,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     if !appState.history.filter.isEmpty {
       appState.history.filter = HistoryFilter()
     }
+    appState.history.handlePopupDidClose()
     stopOutsideClickMonitor()
     onClose()
 

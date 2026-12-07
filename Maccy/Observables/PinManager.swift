@@ -178,6 +178,11 @@ final class PinManager {
     Defaults[.pinOrder] = PinOrder()
   }
 
+  /// Releases in-memory decorator references without modifying persisted pin ordering.
+  func releaseLoadedItems() {
+    pinnedItems.removeAll()
+  }
+
   func move(from source: IndexSet, to destination: Int) {
     pinnedItems.moveElements(from: source, to: destination)
     Defaults[.pinOrder] = PinOrder(

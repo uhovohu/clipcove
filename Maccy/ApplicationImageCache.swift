@@ -1,3 +1,5 @@
+import AppKit.NSWorkspace
+
 class ApplicationImageCache {
   static let shared = ApplicationImageCache()
 
@@ -5,9 +7,17 @@ class ApplicationImageCache {
   "com.apple.finder.Open-iCloudDrive"
   private let fallback = ApplicationImage(bundleIdentifier: nil)
   private var cache: [String: ApplicationImage] = [:]
+  private var nameCache: [String: String?] = [:]
 
   func getImage(item: HistoryItem) -> ApplicationImage {
-    guard let bundleIdentifier = bundleIdentifier(for: item) else {
+    getImage(universalClipboard: item.universalClipboard, application: item.application)
+  }
+
+  func getImage(universalClipboard: Bool, application: String?) -> ApplicationImage {
+    guard let bundleIdentifier = bundleIdentifier(
+      universalClipboard: universalClipboard,
+      application: application
+    ) else {
       return fallback
     }
 
@@ -21,12 +31,32 @@ class ApplicationImageCache {
     return image
   }
 
-  private func bundleIdentifier(for item: HistoryItem) -> String? {
-    if item.universalClipboard {
+  func applicationName(universalClipboard: Bool, application: String?) -> String? {
+    if universalClipboard {
+      return "iCloud"
+    }
+
+    guard let bundle = application else {
+      return nil
+    }
+
+    if let cached = nameCache[bundle] {
+      return cached
+    }
+
+    let resolved = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)?
+      .deletingPathExtension()
+      .lastPathComponent
+    nameCache[bundle] = resolved
+    return resolved
+  }
+
+  private func bundleIdentifier(universalClipboard: Bool, application: String?) -> String? {
+    if universalClipboard {
       return universalClipboardIdentifier
     }
 
-    if let bundleIdentifier = item.application {
+    if let bundleIdentifier = application {
       return bundleIdentifier
     }
 

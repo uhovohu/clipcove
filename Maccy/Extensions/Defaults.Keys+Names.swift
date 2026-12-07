@@ -42,7 +42,6 @@ nonisolated extension Defaults.Keys {
   static let removeFormattingByDefault = Key<Bool>("removeFormattingByDefault", default: false)
   static let searchMode = Key<Search.Mode>("searchMode", default: .exact)
   static let showSpecialSymbols = Key<Bool>("showSpecialSymbols", default: true)
-  static let size = Key<Int>("historySize", default: 200)
   static let sortBy = Key<Sorter.By>("sortBy", default: .lastCopiedAt)
   static let suppressClearAlert = Key<Bool>("suppressClearAlert", default: false)
   static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: false)

@@ -98,6 +98,7 @@ class Popup {
   static let thumbnailSize: CGFloat = 40
   static let thumbnailCornerRadius: CGFloat = 6
   static let thumbnailVerticalPadding: CGFloat = 6
+  static let imageItemHeight: CGFloat = thumbnailSize + thumbnailVerticalPadding * 2
   static let thumbnailRenderSize: CGFloat = 240
   static let selectionColor = Color.primary.opacity(0.08)
 
@@ -220,7 +221,54 @@ class Popup {
     return height
   }
 
-  private func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
+  @MainActor
+  func estimatedInitialHeight() -> CGFloat {
+    let history = AppState.shared.history
+    let effectiveHeader = headerHeight > 0 ? headerHeight : (Self.headerHeight + 1)
+    let hasCategories = !HistoryCategory.displayedCategories(
+      showCategories: Defaults[.showCategories],
+      visibleCategories: Defaults[.visibleCategories]
+    ).isEmpty
+    let effectiveCategory = categoryHeight > 0 ? categoryHeight : (hasCategories ? Self.categoryBarHeight : 0)
+
+    let showPinnedSeparately = history.selectedCategory == .all
+    let topPinsVisible = showPinnedSeparately && !history.pinnedItems.isEmpty
+    let scrollRowIDs = showPinnedSeparately
+      ? history.unpinnedRowIDs
+      : (history.pinnedItems.map(\.id) + history.unpinnedRowIDs)
+    let topSeparatorVisible = !scrollRowIDs.isEmpty && topPinsVisible
+    let scrollTopPadding = topSeparatorVisible ? Self.verticalSeparatorPadding : Self.verticalPadding
+    let scrollBottomPadding = Self.verticalPadding
+
+    let effectiveExtraTop: CGFloat
+    if !topPinsVisible {
+      effectiveExtraTop = 0
+    } else if extraTopHeight > 0 {
+      effectiveExtraTop = extraTopHeight
+    } else {
+      let availableBody = max(Self.itemHeight * 3, Self.maxHeight - effectiveHeader - effectiveCategory)
+      let separatorOverhead = topSeparatorVisible ? (Self.verticalPadding + Self.verticalSeparatorPadding + 1) : 0
+      let minUnpinnedHeight = 3 * Self.itemHeight + scrollTopPadding + scrollBottomPadding
+      let maxPinned = scrollRowIDs.isEmpty
+        ? availableBody
+        : max(Self.itemHeight * 3, min(floor((availableBody - separatorOverhead) * 0.5), availableBody - separatorOverhead - minUnpinnedHeight))
+      let pinnedHeight = min(history.estimatedPinnedHeight(maxHeight: maxPinned), maxPinned)
+      effectiveExtraTop = pinnedHeight + separatorOverhead
+    }
+
+    let listHeight = history.estimatedScrollListHeight(
+      rowIDs: scrollRowIDs,
+      topPadding: scrollTopPadding,
+      bottomPadding: scrollBottomPadding,
+      maxHeight: Self.maxHeight
+    )
+
+    let rawTotal = listHeight + effectiveHeader + effectiveCategory + effectiveExtraTop
+    let minTotal = 3 * Self.itemHeight + effectiveHeader + effectiveCategory + effectiveExtraTop
+    return min(max(rawTotal, minTotal), Self.maxHeight)
+  }
+
+  func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
     return historyListHeight + headerHeight + categoryHeight + extraTopHeight
   }
 

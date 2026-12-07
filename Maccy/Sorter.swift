@@ -4,7 +4,7 @@ import Defaults
 // swiftlint:disable identifier_name
 // swiftlint:disable type_name
 class Sorter {
-  enum By: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
+  nonisolated enum By: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable, Sendable {
     case lastCopiedAt
     case firstCopiedAt
     case numberOfCopies
@@ -46,6 +46,50 @@ class Sorter {
     }
 
     return orderedPinned + sortedUnpinned
+  }
+
+  nonisolated static func shouldOrderBefore(
+    _ lhs: HistoryIndexEntry,
+    _ rhs: HistoryIndexEntry,
+    by: By
+  ) -> Bool {
+    switch by {
+    case .firstCopiedAt:
+      return lhs.firstCopiedAt > rhs.firstCopiedAt
+    case .numberOfCopies:
+      return lhs.numberOfCopies > rhs.numberOfCopies
+    default:
+      return lhs.lastCopiedAt > rhs.lastCopiedAt
+    }
+  }
+
+  nonisolated static func sortUnpinnedEntries(
+    _ entries: [HistoryIndexEntry],
+    by: By
+  ) -> [HistoryIndexEntry] {
+    entries.sorted { shouldOrderBefore($0, $1, by: by) }
+  }
+
+  nonisolated static func insertionIndex(
+    for entry: HistoryIndexEntry,
+    in sortedEntries: [HistoryIndexEntry],
+    by: By
+  ) -> Int {
+    guard !sortedEntries.isEmpty else { return 0 }
+    if shouldOrderBefore(entry, sortedEntries[0], by: by) {
+      return 0
+    }
+    var low = 0
+    var high = sortedEntries.count
+    while low < high {
+      let mid = low + (high - low) / 2
+      if shouldOrderBefore(sortedEntries[mid], entry, by: by) {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    return low
   }
 
   private func bySortingAlgorithm(_ lhs: HistoryItem, _ rhs: HistoryItem, _ by: By) -> Bool {

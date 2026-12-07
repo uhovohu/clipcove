@@ -4,7 +4,6 @@ import Settings
 
 struct StorageSettingsPane: View {
   @Default(.enabledPasteboardTypes) private var enabledPasteboardTypes
-  @Default(.size) private var size
   @Default(.sortBy) private var sortBy
 
   @State private var storageSize = Storage.shared.size
@@ -21,13 +20,6 @@ struct StorageSettingsPane: View {
       }
     )
   }
-
-  private let sizeFormatter: NumberFormatter = {
-    let formatter = NumberFormatter()
-    formatter.minimum = 1
-    formatter.maximum = 999
-    return formatter
-  }()
 
   var body: some View {
     Settings.Container(contentWidth: SettingsLayout.containerContentWidth) {
@@ -52,23 +44,13 @@ struct StorageSettingsPane: View {
           .foregroundStyle(.gray)
       }
 
-      Settings.Section(label: { Text("Size", tableName: "StorageSettings") }) {
-        HStack {
-          TextField("", value: $size, formatter: sizeFormatter)
-            .frame(width: 48)
-            .help(Text("SizeTooltip", tableName: "StorageSettings"))
-            .accessibilityLabel(Text("Size", tableName: "StorageSettings"))
-          Stepper("", value: $size, in: 1...999)
-            .labelsHidden()
-            .accessibilityLabel(Text("Size", tableName: "StorageSettings"))
-          Text(storageSize)
-            .controlSize(.small)
-            .foregroundStyle(.gray)
-            .help(Text("CurrentSizeTooltip", tableName: "StorageSettings"))
-            .onAppear {
-              storageSize = Storage.shared.size
-            }
-        }
+      Settings.Section(label: { Text("Used", tableName: "StorageSettings") }) {
+        Text(storageSize)
+          .foregroundStyle(.secondary)
+          .help(Text("CurrentSizeTooltip", tableName: "StorageSettings"))
+          .onAppear {
+            storageSize = Storage.shared.size
+          }
       }
 
       Settings.Section(label: { Text("SortBy", tableName: "StorageSettings") }) {
