@@ -4,18 +4,13 @@ import Observation
 import QuartzCore
 import SwiftUI
 
-enum SlideoutToggleTrigger {
-  case autoOpen
-  case manual
-}
-
 @Observable
 class SlideoutController {
   var isOpen = false
 
   @ObservationIgnored
   private lazy var popoverController = PreviewPopoverController { [weak self] in
-    self?.isOpen = false
+    self?.handleExternalClose()
   }
 
   private var autoOpenTask: Task<Void, Never>?
@@ -26,55 +21,39 @@ class SlideoutController {
     popoverController.window
   }
 
+  var canAutoOpen: Bool {
+    autoOpenEnabled && !autoOpenSuppressed
+  }
+
   func containsMouseLocation(_ point: NSPoint) -> Bool {
     popoverController.containsMouseLocation(point)
   }
 
-  var isOpening: Bool {
-    popoverController.isOpening
+  /// Manual preview toggle (header button or preview shortcut only).
+  func togglePreview() {
+    AppState.shared.coordinator.togglePreviewManually()
   }
 
-  func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
-    if !isOpen,
-       let mainPopover = AppState.shared.appDelegate?.popover,
-       mainPopover.isShowAnimating {
-      mainPopover.runAfterShow { [weak self] in
-        self?.togglePreview(trigger: trigger)
-      }
-      return
-    }
-
-    if !isOpen {
-      guard AppState.shared.popup.isPresented else { return }
-      let navigator = AppState.shared.navigator
-      guard navigator.leadHistoryItem != nil else { return }
-    }
-
-    if trigger == .manual {
-      autoOpenSuppressed = isOpen
-    }
-
+  /// Coordinator-owned open primitive.
+  func openFromCoordinator(in mainView: NSView, size: NSSize, sessionID: PopoverSessionID) -> Bool {
     cancelAutoOpen()
-
-    if isOpen {
-      close()
-    } else if popoverController.open() {
+    if popoverController.open(in: mainView, size: size, sessionID: sessionID) {
       isOpen = true
+      return true
     }
+    return false
   }
 
-  func close() {
+  /// Coordinator-owned close primitive.
+  func closeFromCoordinator() {
     cancelAutoOpen()
-    popoverController.close()
+    popoverController.closeIfShown()
     isOpen = false
-    if let lead = AppState.shared.navigator.leadHistoryItem {
-      let isEditing = AppState.shared.editingItem?.id == lead.id
-      lead.releasePreviewResources(preservePreviewText: isEditing)
-    }
+    releaseLeadPreviewResources()
   }
 
-  func updateSizeIfNeeded(mainHeight: CGFloat) {
-    popoverController.updateSizeIfNeeded(mainHeight: mainHeight)
+  func updateSizeIfNeeded(_ size: NSSize) {
+    popoverController.updateSizeIfNeeded(size)
   }
 
   func selectedRowFrameDidChange(_ frame: CGRect, selectionId: UUID) {
@@ -97,7 +76,8 @@ class SlideoutController {
     popoverController.selectionDidChange()
   }
 
-  func startAutoOpen() {
+  /// Idempotent auto-open request bound to the active popover session and item ID.
+  func scheduleAutoOpen(for itemID: UUID? = nil) {
     cancelAutoOpen()
 
     guard Defaults[.openPreviewAutomatically] else { return }
@@ -105,14 +85,26 @@ class SlideoutController {
     guard !autoOpenSuppressed else { return }
     guard !isOpen else { return }
 
-    autoOpenTask = Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(Defaults[.previewDelay]))
-      guard !Task.isCancelled else { return }
-      guard Defaults[.openPreviewAutomatically] else { return }
+    let coordinator = AppState.shared.coordinator
+    guard let sessionID = coordinator.activeSessionID,
+          let targetItemID = itemID ?? AppState.shared.navigator.leadSelection else {
+      return
+    }
 
-      if !isOpen {
-        togglePreview(trigger: .autoOpen)
+    autoOpenTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(Defaults[.previewDelay]))
+      guard !Task.isCancelled, let self else { return }
+      guard Defaults[.openPreviewAutomatically],
+            self.autoOpenEnabled,
+            !self.autoOpenSuppressed,
+            !self.isOpen else {
+        return
       }
+
+      AppState.shared.coordinator.requestAutoOpenPreview(
+        sessionID: sessionID,
+        itemID: targetItemID
+      )
     }
   }
 
@@ -130,8 +122,26 @@ class SlideoutController {
     cancelAutoOpen()
   }
 
+  func setAutoOpenSuppressed(_ suppressed: Bool) {
+    autoOpenSuppressed = suppressed
+  }
+
   func resetAutoOpenSuppression() {
     autoOpenSuppressed = false
+  }
+
+  private func handleExternalClose() {
+    cancelAutoOpen()
+    isOpen = false
+    releaseLeadPreviewResources()
+    AppState.shared.coordinator.previewPopoverDidCloseExternally()
+  }
+
+  private func releaseLeadPreviewResources() {
+    if let lead = AppState.shared.navigator.leadHistoryItem {
+      let isEditing = AppState.shared.editingItem?.id == lead.id
+      lead.releasePreviewResources(preservePreviewText: isEditing)
+    }
   }
 }
 
@@ -149,8 +159,12 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     }
   }
 
-  private let onClose: () -> Void
-  private var popover: NSPopover?
+  private let onExternalClose: () -> Void
+  private var activePopover: NSPopover?
+  // Retain closing popovers until popoverDidClose so AppKit never dereferences
+  // a deallocated popover during rapid toggles or fade-out.
+  private var retiringPopovers: Set<NSPopover> = []
+  private var activeSessionID: PopoverSessionID?
 
   // Selected row frame in the main SwiftUI hierarchy's global space.
   private var selectedRowFrame: CGRect?
@@ -167,15 +181,8 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   private var midpointFallbackTask: Task<Void, Never>?
   private var windowKeyObserver: NSObjectProtocol?
 
-  private var isClosingProgrammatically = false
-  private var pendingClosedByStatusButton = false
-  // Guards against closing the preview again while it is already closing
-  // (the main popover's willClose closes the preview too).
-  private var isClosing = false
-  private(set) var isOpening = false
-
-  init(onClose: @escaping () -> Void) {
-    self.onClose = onClose
+  init(onExternalClose: @escaping () -> Void) {
+    self.onExternalClose = onExternalClose
     super.init()
   }
 
@@ -186,11 +193,11 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   }
 
   var isShown: Bool {
-    popover?.isShown == true
+    activePopover?.isShown == true
   }
 
   var window: NSWindow? {
-    popover?.contentViewController?.view.window
+    activePopover?.contentViewController?.view.window
   }
 
   func containsMouseLocation(_ point: NSPoint) -> Bool {
@@ -209,12 +216,8 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     return false
   }
 
-  func open() -> Bool {
-    guard let mainPopover = AppState.shared.appDelegate?.popover,
-          mainPopover.isPresented,
-          let mainView = mainPopover.contentView,
-          mainView.window != nil,
-          !isShown else {
+  func open(in mainView: NSView, size: NSSize, sessionID: PopoverSessionID) -> Bool {
+    guard activePopover == nil, mainView.window != nil else {
       return false
     }
 
@@ -229,56 +232,39 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     popover.behavior = .transient
     popover.contentViewController = hostingController
     popover.delegate = self
-
-    let mainHeight = mainPopover.contentHeight > 0 ? mainPopover.contentHeight : mainView.bounds.height
-    popover.contentSize = NSSize(
-      width: Popup.previewWidth,
-      height: AppState.shared.popup.previewHeight(for: mainHeight)
-    )
+    popover.contentSize = size
 
     let target = resolveTarget(in: mainView)
     let initialRect = target.rect
 
-    self.popover = popover
+    activePopover = popover
+    activeSessionID = sessionID
     currentPositioningRect = initialRect
     targetPositioningRect = initialRect
     recordTargetMetadata(target)
 
-    isOpening = true
     popover.show(relativeTo: initialRect, of: mainView, preferredEdge: .minX)
-    isOpening = false
-    observeWindowKeyIfNeeded()
-    restoreMainWindowKeyIfNeeded()
+    observeWindowKeyIfNeeded(sessionID: sessionID)
+    AppState.shared.coordinator.restoreMainWindowKeyIfNeeded()
     return true
   }
 
-  func close() {
-    guard !isClosing else { return }
-    stopDisplayLink()
-    cancelMidpointFallback()
-    removeWindowKeyObserver()
-
-    guard let popover else {
-      cleanupAfterClose()
-      return
-    }
+  func closeIfShown() {
+    resetActiveState()
+    guard let popover = activePopover else { return }
+    activePopover = nil
+    activeSessionID = nil
 
     if popover.isShown {
-      isClosing = true
-      isClosingProgrammatically = true
+      retiringPopovers.insert(popover)
       popover.close()
-      isClosingProgrammatically = false
-      isClosing = false
+    } else {
+      popover.delegate = nil
     }
-    cleanupAfterClose()
   }
 
-  func updateSizeIfNeeded(mainHeight: CGFloat) {
-    guard let popover, popover.isShown else { return }
-    let targetSize = NSSize(
-      width: Popup.previewWidth,
-      height: AppState.shared.popup.previewHeight(for: mainHeight)
-    )
+  func updateSizeIfNeeded(_ targetSize: NSSize) {
+    guard let popover = activePopover, popover.isShown else { return }
     if popover.contentSize != targetSize {
       popover.contentSize = targetSize
     }
@@ -321,71 +307,52 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
   // MARK: - NSPopoverDelegate
 
   func popoverDidShow(_ notification: Notification) {
-    observeWindowKeyIfNeeded()
-    restoreMainWindowKeyIfNeeded()
+    guard let shown = notification.object as? NSPopover,
+          shown === activePopover,
+          let sessionID = activeSessionID else {
+      return
+    }
+    observeWindowKeyIfNeeded(sessionID: sessionID)
+    AppState.shared.coordinator.restoreMainWindowKeyIfNeeded()
   }
 
   func popoverShouldClose(_ popover: NSPopover) -> Bool {
-    let appState = AppState.shared
-    guard NSApp.alertWindow == nil && !appState.suppressPopupAutoClose else {
-      return false
-    }
-
-    if isClickInsideChildWindow(of: popover) {
-      return false
-    }
-
-    if let mainPopover = appState.appDelegate?.popover {
-      if mainPopover.isMouseDown && mainPopover.containsMouseLocation(NSEvent.mouseLocation) {
-        return false
-      }
-
-      let decision = mainPopover.prepareForPreviewOutsideDismiss()
-      if !decision.shouldClose {
-        return false
-      }
-      pendingClosedByStatusButton = decision.closedByStatusButton
-    }
-
-    return true
+    guard popover === activePopover else { return true }
+    return AppState.shared.coordinator.previewPopoverShouldClose(popover)
   }
 
   func popoverWillClose(_ notification: Notification) {
-    let wasProgrammatic = isClosingProgrammatically
-    let closedByStatusButton = pendingClosedByStatusButton
-    pendingClosedByStatusButton = false
-    isClosing = true
-    defer { isClosing = false }
-    // Keep the popover object until popoverDidClose; releasing it inside its
-    // own close callback is not safe.
-    stopDisplayLink()
-    cancelMidpointFallback()
-    removeWindowKeyObserver()
-    onClose()
-
-    if !wasProgrammatic {
-      // AppKit also closes this child popover from inside the main popover's
-      // own close; closing the main one again right here would close it twice
-      // (over-release, crash). Defer, and skip if it is already gone.
-      DispatchQueue.main.async {
-        guard let mainPopover = AppState.shared.appDelegate?.popover,
-              mainPopover.isPresented else { return }
-        mainPopover.closeFromPreviewOutsideDismiss(closedByStatusButton: closedByStatusButton)
-      }
+    guard let closed = notification.object as? NSPopover else { return }
+    guard closed === activePopover else {
+      // Already retired programmatically by closeIfShown().
+      return
     }
+
+    retiringPopovers.insert(closed)
+    activePopover = nil
+    activeSessionID = nil
+    resetActiveState()
+    onExternalClose()
   }
 
   func popoverDidClose(_ notification: Notification) {
-    // A new preview may already be open; only clean up the one that closed.
-    guard let closed = notification.object as? NSPopover, closed === popover else { return }
-    cleanupAfterClose()
+    guard let closed = notification.object as? NSPopover else { return }
+    closed.delegate = nil
+    retiringPopovers.remove(closed)
+
+    if closed === activePopover {
+      activePopover = nil
+      activeSessionID = nil
+      resetActiveState()
+      onExternalClose()
+    }
   }
 
   // MARK: - Positioning
 
   private func updatePosition(fromScroll: Bool) {
-    guard let popover, popover.isShown,
-          let mainView = AppState.shared.appDelegate?.popover.contentView,
+    guard let popover = activePopover, popover.isShown,
+          let mainView = AppState.shared.coordinator.mainContentView,
           mainView.window != nil else {
       return
     }
@@ -421,11 +388,14 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
   private func scheduleMidpointFallback() {
     cancelMidpointFallback()
+    guard let sessionID = activeSessionID else { return }
     midpointFallbackTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(60))
       guard !Task.isCancelled, let self,
-            let popover = self.popover, popover.isShown,
-            let mainView = AppState.shared.appDelegate?.popover.contentView,
+            self.activeSessionID == sessionID,
+            AppState.shared.coordinator.activeSessionID == sessionID,
+            let popover = self.activePopover, popover.isShown,
+            let mainView = AppState.shared.coordinator.mainContentView,
             mainView.window != nil else {
         return
       }
@@ -574,8 +544,8 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
   @objc
   private func handleDisplayLink(_ link: CADisplayLink) {
-    guard let popover, popover.isShown,
-          let mainView = AppState.shared.appDelegate?.popover.contentView,
+    guard let popover = activePopover, popover.isShown,
+          let mainView = AppState.shared.coordinator.mainContentView,
           mainView.window != nil,
           let target = targetPositioningRect else {
       stopDisplayLink()
@@ -615,7 +585,7 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
   // MARK: - Key Window & Cleanup
 
-  private func observeWindowKeyIfNeeded() {
+  private func observeWindowKeyIfNeeded(sessionID: PopoverSessionID) {
     guard windowKeyObserver == nil, let popoverWindow = window else { return }
     windowKeyObserver = NotificationCenter.default.addObserver(
       forName: NSWindow.didBecomeKeyNotification,
@@ -624,7 +594,12 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     ) { [weak self] _ in
       RunLoop.main.perform(inModes: [.default]) { [weak self] in
         MainActor.assumeIsolated {
-          self?.restoreMainWindowKeyIfNeeded()
+          guard let self,
+                self.activeSessionID == sessionID,
+                AppState.shared.coordinator.activeSessionID == sessionID else {
+            return
+          }
+          AppState.shared.coordinator.restoreMainWindowKeyIfNeeded()
         }
       }
     }
@@ -637,39 +612,10 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     }
   }
 
-  private func restoreMainWindowKeyIfNeeded() {
-    guard isShown,
-          !AppState.shared.isEditingItem,
-          !AppState.shared.isFilterPopoverOpen,
-          let mainWindow = AppState.shared.appDelegate?.popover.window,
-          mainWindow.isVisible else {
-      return
-    }
-
-    if NSApp.keyWindow !== mainWindow {
-      mainWindow.makeKey()
-    }
-  }
-
-  private func isClickInsideChildWindow(of popover: NSPopover) -> Bool {
-    guard let popoverWindow = popover.contentViewController?.view.window else {
-      return false
-    }
-    let mouse = NSEvent.mouseLocation
-    if let sheet = popoverWindow.attachedSheet, sheet.isVisible, sheet.frame.contains(mouse) {
-      return true
-    }
-    guard let childWindows = popoverWindow.childWindows, !childWindows.isEmpty else {
-      return false
-    }
-    return childWindows.contains { $0.isVisible && $0.frame.contains(mouse) }
-  }
-
-  private func cleanupAfterClose() {
+  private func resetActiveState() {
     stopDisplayLink()
     cancelMidpointFallback()
     removeWindowKeyObserver()
-    popover = nil
     currentPositioningRect = nil
     targetPositioningRect = nil
     lastTargetWasRow = false

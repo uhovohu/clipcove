@@ -43,9 +43,9 @@ class NavigationManager {
       }
 
       let preview = AppState.shared.preview
-      if leadHistoryItem != nil {
+      if let item = leadHistoryItem {
         preview.resetAutoOpenSuppression()
-        preview.startAutoOpen()
+        preview.scheduleAutoOpen(for: item.id)
       } else {
         preview.cancelAutoOpen()
       }

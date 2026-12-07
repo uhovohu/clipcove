@@ -136,7 +136,6 @@ struct HistoryListView: View {
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Default(.showApplicationIcons) private var showApplicationIcons
   @State private var pinnedContentHeight: CGFloat = 0
-  @State private var measuredListHeight: CGFloat = 0
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.pinnedItems
@@ -163,17 +162,12 @@ struct HistoryListView: View {
     scrollTopPadding: CGFloat,
     scrollBottomPadding: CGFloat
   ) -> CGFloat {
-    let headerHeight = appState.popup.headerHeight > 0 ? appState.popup.headerHeight : Popup.headerHeight
-    let availableBody = max(Popup.itemHeight * 3, Popup.maxHeight - headerHeight - appState.popup.categoryHeight)
-    if historyEmpty {
-      return availableBody
-    }
-    let separatorOverhead = topPadding + Popup.verticalSeparatorPadding + 1
-    let minUnpinnedHeight = 3 * Popup.itemHeight + scrollTopPadding + scrollBottomPadding
-    let halfBody = floor((availableBody - separatorOverhead) * 0.5)
-    return max(
-      Popup.itemHeight * 3,
-      min(halfBody, availableBody - separatorOverhead - minUnpinnedHeight)
+    PopoverLayout.maxPinnedHeight(
+      headerHeight: appState.popup.headerHeight,
+      categoryHeight: appState.popup.categoryHeight,
+      historyEmpty: historyEmpty,
+      scrollTopPadding: scrollTopPadding,
+      scrollBottomPadding: scrollBottomPadding
     )
   }
 
@@ -181,44 +175,6 @@ struct HistoryListView: View {
     Divider()
       .padding(.horizontal, Popup.horizontalSeparatorPadding)
       .padding(.top, Popup.verticalSeparatorPadding)
-  }
-
-  private func effectiveListHeight(
-    measured: CGFloat,
-    scrollTopPadding: CGFloat,
-    scrollBottomPadding: CGFloat
-  ) -> CGFloat {
-    let exactHeight = appState.history.estimatedScrollListHeight(
-      rowIDs: scrollRowIDs,
-      topPadding: scrollTopPadding,
-      bottomPadding: scrollBottomPadding,
-      maxHeight: Popup.maxHeight
-    )
-    return max(measured, exactHeight)
-  }
-
-  private func syncPopupHeightIfNeeded(
-    measured: CGFloat,
-    scrollTopPadding: CGFloat,
-    scrollBottomPadding: CGFloat,
-    force: Bool = false
-  ) {
-    guard appState.popup.headerHeight > 0 else { return }
-    let height = effectiveListHeight(
-      measured: measured,
-      scrollTopPadding: scrollTopPadding,
-      scrollBottomPadding: scrollBottomPadding
-    )
-    if force || appState.popup.needsResize {
-      appState.popup.resize(height: height)
-      return
-    }
-    guard appState.popup.isPresented else { return }
-    let targetHeight = appState.popup.preferredHeight(for: appState.popup.suitableHeight(for: height))
-    let currentHeight = appState.appDelegate?.popover.contentHeight ?? 0
-    if abs(targetHeight - currentHeight) >= 0.5 {
-      appState.popup.resize(height: height)
-    }
   }
 
   var body: some View {
@@ -287,7 +243,9 @@ struct HistoryListView: View {
       }
     }
     .padding(.top, topSeparatorVisible ? topPadding : 0)
-    .readHeight(appState, into: \.popup.extraTopHeight)
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+      appState.popup.updateExtraTopHeight(newHeight)
+    }
     .onChange(of: topPinsVisible) { _, isVisible in
       if !isVisible {
         pinnedContentHeight = 0
@@ -297,9 +255,6 @@ struct HistoryListView: View {
       if isEmpty {
         pinnedContentHeight = 0
       }
-    }
-    .onChange(of: appState.popup.extraTopHeight) {
-      appState.popup.needsResize = true
     }
 
     ScrollView {
@@ -318,12 +273,7 @@ struct HistoryListView: View {
         .padding(.bottom, scrollBottomPadding)
         .background(OverlayScrollViewConfigurator())
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
-          measuredListHeight = newHeight
-          syncPopupHeightIfNeeded(
-            measured: newHeight,
-            scrollTopPadding: scrollTopPadding,
-            scrollBottomPadding: scrollBottomPadding
-          )
+          appState.popup.updateMeasuredListHeight(newHeight)
         }
         .task(id: appState.navigator.scrollTarget) {
           guard let target = appState.navigator.scrollTarget else { return }
@@ -343,49 +293,18 @@ struct HistoryListView: View {
         }
         .onChange(of: scenePhase, initial: true) {
           if scenePhase == .active {
+            let initialItem = appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem
             appState.navigator.isKeyboardNavigating = true
-            appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
+            appState.navigator.select(item: initialItem)
             appState.preview.enableAutoOpen()
             appState.preview.resetAutoOpenSuppression()
-            appState.preview.startAutoOpen()
+            if let initialItem {
+              appState.preview.scheduleAutoOpen(for: initialItem.id)
+            }
           } else {
             modifierFlags.flags = []
             appState.navigator.isKeyboardNavigating = true
             appState.preview.cancelAutoOpen()
-          }
-        }
-        .onChange(of: appState.popup.headerHeight) {
-          syncPopupHeightIfNeeded(
-            measured: measuredListHeight,
-            scrollTopPadding: scrollTopPadding,
-            scrollBottomPadding: scrollBottomPadding
-          )
-        }
-        .onChange(of: appState.popup.categoryHeight) {
-          syncPopupHeightIfNeeded(
-            measured: measuredListHeight,
-            scrollTopPadding: scrollTopPadding,
-            scrollBottomPadding: scrollBottomPadding
-          )
-        }
-        .onChange(of: appState.popup.extraTopHeight) {
-          syncPopupHeightIfNeeded(
-            measured: measuredListHeight,
-            scrollTopPadding: scrollTopPadding,
-            scrollBottomPadding: scrollBottomPadding
-          )
-        }
-        .task(id: appState.popup.needsResize) {
-          try? await Task.sleep(for: .milliseconds(10))
-          guard !Task.isCancelled else { return }
-
-          if appState.popup.needsResize {
-            syncPopupHeightIfNeeded(
-              measured: measuredListHeight,
-              scrollTopPadding: scrollTopPadding,
-              scrollBottomPadding: scrollBottomPadding,
-              force: true
-            )
           }
         }
       }

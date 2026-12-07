@@ -17,6 +17,7 @@ class AppState: Sendable {
   static let shared = AppState(history: History.shared)
 
   var appDelegate: AppDelegate?
+  let coordinator: PopoverCoordinator
   var popup: Popup
   var history: History
   var navigator: NavigationManager
@@ -39,14 +40,15 @@ class AppState: Sendable {
     }
   }
   var isFilterPopoverOpen: Bool = false
-  var suppressMainPopoverCloseForFilter: Bool = false
   var isMultiSelecting: Bool = false
+  // Timestamp of the Esc key event already handled in the popup (e.g. it left
+  // multi-select). AppKit's popover sees the same event right after and must
+  // not treat it as a request to close.
+  @ObservationIgnored var handledEscapeTimestamp: TimeInterval = -1
   var checkedIDs: [UUID] = []
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress
       || isEditingItem
-      || isFilterPopoverOpen
-      || suppressMainPopoverCloseForFilter
   }
 
   private let about = About()
@@ -54,6 +56,7 @@ class AppState: Sendable {
 
   init(history: History) {
     self.history = history
+    coordinator = PopoverCoordinator()
     popup = Popup()
     navigator = NavigationManager(history: history)
     preview = SlideoutController()
@@ -113,7 +116,7 @@ class AppState: Sendable {
     let merged = texts.joined(separator: "\n")
     Clipboard.shared.copyInMaccy(merged)
     exitMultiSelect()
-    popup.close()
+    popup.close(reason: .multiSelectCommit)
   }
 
   @MainActor
@@ -178,21 +181,7 @@ class AppState: Sendable {
       )
     }
 
-    if appDelegate?.popover.previousApplication == nil {
-      DispatchQueue.main.async {
-        guard NSApp.isActive,
-              !NSApp.windows.contains(where: { $0.isVisible && $0.level == .normal }) else {
-          return
-        }
-        if let previousApp, !previousApp.isTerminated {
-          NSApp.yieldActivation(to: previousApp)
-          if previousApp.activate() {
-            return
-          }
-        }
-        NSApp.hide(nil)
-      }
-    }
+    coordinator.restoreFocusAfterExternalModal(fallbackApp: previousApp)
   }
 
   @MainActor

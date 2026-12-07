@@ -33,7 +33,7 @@ struct ContentView: View {
     .environment(\.scenePhase, appState.popup.isPresented ? .active : .background)
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
       if !isEditingItem {
-        appState.appDelegate?.popover.window?.makeKey()
+        appState.coordinator.restoreMainWindowKeyIfNeeded()
         appState.popup.resetSearchFocus()
       }
     }

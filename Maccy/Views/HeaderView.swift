@@ -18,27 +18,36 @@ private struct FilterAnchorRepresentable: NSViewRepresentable {
 
 @MainActor
 final class FilterPopoverController: NSObject, NSPopoverDelegate {
-  private var popover: NSPopover?
+  private var activePopover: NSPopover?
+  private var retiringPopovers: Set<NSPopover> = []
   weak var anchorView: NSView?
 
   var isShown: Bool {
-    popover?.isShown == true
+    activePopover?.isShown == true
   }
 
   var window: NSWindow? {
-    popover?.contentViewController?.view.window
+    activePopover?.contentViewController?.view.window
   }
 
-  func toggle() {
-    if isShown {
-      close()
-    } else {
-      open()
+  func containsMouseLocation(_ point: NSPoint) -> Bool {
+    guard let popoverWindow = window, popoverWindow.isVisible else {
+      return false
     }
+    if popoverWindow.frame.contains(point) {
+      return true
+    }
+    if let sheet = popoverWindow.attachedSheet, sheet.isVisible, sheet.frame.contains(point) {
+      return true
+    }
+    if let childWindows = popoverWindow.childWindows {
+      return childWindows.contains { $0.isVisible && $0.frame.contains(point) }
+    }
+    return false
   }
 
-  func open() {
-    guard let anchorView, anchorView.window != nil, !isShown else { return }
+  func openIfReady() {
+    guard let anchorView, anchorView.window != nil, activePopover == nil else { return }
 
     let hostingController = NSHostingController(
       rootView: FilterPopoverView()
@@ -50,47 +59,55 @@ final class FilterPopoverController: NSObject, NSPopoverDelegate {
     popover.behavior = .transient
     popover.contentViewController = hostingController
     popover.delegate = self
-    self.popover = popover
+    activePopover = popover
 
     let edge: NSRectEdge = anchorView.isFlipped ? .maxY : .minY
     popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: edge)
   }
 
-  func close(restoreMainKey: Bool = false) {
-    guard let popover, popover.isShown else { return }
-    popover.close()
-    if restoreMainKey {
-      AppState.shared.appDelegate?.popover.window?.makeKey()
+  func closeIfShown() {
+    guard let popover = activePopover else { return }
+    activePopover = nil
+
+    if popover.isShown {
+      retiringPopovers.insert(popover)
+      popover.close()
+    } else {
+      popover.delegate = nil
     }
   }
 
   func popoverShouldClose(_ popover: NSPopover) -> Bool {
-    if isClickOnAnchorView() {
-      return false
-    }
-    if isClickInsideChildWindow(of: popover) {
-      return false
-    }
-    return true
+    guard popover === activePopover else { return true }
+    return AppState.shared.coordinator.filterPopoverShouldClose(popover)
   }
 
   func popoverWillShow(_ notification: Notification) {
-    AppState.shared.isFilterPopoverOpen = true
-    AppState.shared.suppressMainPopoverCloseForFilter = false
+    guard let shown = notification.object as? NSPopover, shown === activePopover else { return }
+    AppState.shared.coordinator.filterPopoverWillShow(shown)
   }
 
   func popoverWillClose(_ notification: Notification) {
-    AppState.shared.isFilterPopoverOpen = false
-    if let height = AppState.shared.popup.pendingListHeight {
-      AppState.shared.popup.resize(height: height)
-    }
-    AppState.shared.suppressMainPopoverCloseForFilter = true
-    DispatchQueue.main.async {
-      AppState.shared.suppressMainPopoverCloseForFilter = false
+    guard let closed = notification.object as? NSPopover else { return }
+    guard closed === activePopover else { return }
+
+    retiringPopovers.insert(closed)
+    activePopover = nil
+    AppState.shared.coordinator.filterPopoverDidCloseExternally()
+  }
+
+  func popoverDidClose(_ notification: Notification) {
+    guard let closed = notification.object as? NSPopover else { return }
+    closed.delegate = nil
+    retiringPopovers.remove(closed)
+
+    if closed === activePopover {
+      activePopover = nil
+      AppState.shared.coordinator.filterPopoverDidCloseExternally()
     }
   }
 
-  private func isClickOnAnchorView() -> Bool {
+  func isClickOnAnchorView() -> Bool {
     let isLeftMouseDown = NSApp.currentEvent?.type == .leftMouseDown
       || (NSEvent.pressedMouseButtons & 1) != 0
     guard isLeftMouseDown,
@@ -101,16 +118,6 @@ final class FilterPopoverController: NSObject, NSPopoverDelegate {
 
     let rectInScreen = window.convertToScreen(anchorView.convert(anchorView.bounds, to: nil))
     return rectInScreen.contains(NSEvent.mouseLocation)
-  }
-
-  private func isClickInsideChildWindow(of popover: NSPopover) -> Bool {
-    guard let popoverWindow = popover.contentViewController?.view.window,
-          let childWindows = popoverWindow.childWindows,
-          !childWindows.isEmpty else {
-      return false
-    }
-    let mouse = NSEvent.mouseLocation
-    return childWindows.contains { $0.isVisible && $0.frame.contains(mouse) }
   }
 }
 
@@ -249,7 +256,7 @@ private struct FilterPopoverView: View {
   }
 
   private var maxSourceAppsGridHeight: CGFloat {
-    let screenHeight = appState.appDelegate?.popover.window?.screen?.visibleFrame.height
+    let screenHeight = appState.coordinator.mainWindow?.screen?.visibleFrame.height
       ?? NSScreen.main?.visibleFrame.height
       ?? 800
     let availableForGrid = screenHeight - 480
@@ -529,9 +536,8 @@ struct HeaderView: View {
     }
     .animation(.default.speed(3), value: appState.navigator.leadSelection)
     .background(.clear)
-    .readHeight(appState, into: \.popup.headerHeight)
-    .onChange(of: appState.popup.headerHeight) {
-      appState.popup.needsResize = true
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+      appState.popup.updateHeaderHeight(newHeight)
     }
   }
 }
@@ -694,9 +700,8 @@ struct CategoryTabsView: View {
         Divider()
       }
     }
-    .readHeight(appState, into: \.popup.categoryHeight)
-    .onChange(of: appState.popup.categoryHeight) {
-      appState.popup.needsResize = true
+    .onGeometryChange(for: CGFloat.self, of: \.size.height) { newHeight in
+      appState.popup.updateCategoryHeight(newHeight)
     }
   }
 }

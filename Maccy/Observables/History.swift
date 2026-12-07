@@ -338,6 +338,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   let logger = Logger(label: "org.p0deje.Maccy")
 
+  // Thumbnails are released when the popup closes, but rows already on screen
+  // don't appear again on reopen, so ask again for the first screenful.
+  @MainActor
+  func reloadVisibleThumbnails(limit: Int = 24) {
+    for item in pinnedItems.prefix(limit) { item.ensureThumbnailImage() }
+    for item in unpinnedItems.prefix(limit) { item.ensureThumbnailImage() }
+  }
+
   var items: ConcatenatedCollection<HistoryItemDecorator> {
     ConcatenatedCollection(pinnedItems, unpinnedItems)
   }
@@ -596,7 +604,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       AppState.shared.navigator.highlightFirst()
     }
-    AppState.shared.popup.needsResize = true
+    AppState.shared.popup.notifyHistoryLayoutChanged()
 
   }
 
@@ -736,9 +744,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       selectedCategory = .all
     }
     if displayed.isEmpty {
-      AppState.shared.popup.categoryHeight = 0
+      AppState.shared.popup.updateCategoryHeight(0)
     }
-    AppState.shared.popup.needsResize = true
+    AppState.shared.popup.notifyHistoryLayoutChanged()
   }
 
   private func appendSourceApp(
@@ -920,7 +928,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     reconcileActiveTargets()
 
     Task {
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
     }
   }
 
@@ -952,7 +960,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     listAnimationRevision &+= 1
     updateShortcuts()
     reconcileActiveTargets()
-    AppState.shared.popup.needsResize = true
+    AppState.shared.popup.notifyHistoryLayoutChanged()
   }
 
   @MainActor
@@ -1348,7 +1356,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         updateUnpinnedShortcuts()
       }
       reconcileActiveTargets()
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
       if !AppState.shared.popup.isPresented {
         scheduleDeferredContextRecycle(delaySeconds: 2.0)
       }
@@ -1402,7 +1410,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       updateUnpinnedShortcuts()
     }
     reconcileActiveTargets()
-    AppState.shared.popup.needsResize = true
+    AppState.shared.popup.notifyHistoryLayoutChanged()
     if !AppState.shared.popup.isPresented {
       scheduleDeferredContextRecycle(delaySeconds: 2.0)
     }
@@ -1501,9 +1509,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     reconcileActiveTargets()
 
     Clipboard.shared.clear()
-    AppState.shared.popup.close()
+    AppState.shared.popup.close(reason: .clearHistory)
     Task {
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
     }
   }
 
@@ -1555,9 +1563,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     reconcileActiveTargets()
 
     Clipboard.shared.clear()
-    AppState.shared.popup.close()
+    AppState.shared.popup.close(reason: .clearHistory)
     Task {
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
     }
   }
 
@@ -1676,7 +1684,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     updateShortcuts()
     reconcileActiveTargets()
     Task {
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
     }
     return true
   }
@@ -1731,7 +1739,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     updateUnpinnedShortcuts()
     reconcileActiveTargets(preferredSelectionID: preferredSelectionID)
     Task {
-      AppState.shared.popup.needsResize = true
+      AppState.shared.popup.notifyHistoryLayoutChanged()
     }
     return true
   }
@@ -1767,10 +1775,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    let targetApplication = AppState.shared.appDelegate?.popover.previousApplication
+    let targetApplication = AppState.shared.coordinator.previousApplication
 
     if modifierFlags.isEmpty {
-      AppState.shared.popup.close()
+      AppState.shared.popup.close(reason: .itemSelected)
       let copiedChangeCount = Clipboard.shared.copy(
         storedHistoryItem,
         removeFormatting: Defaults[.removeFormattingByDefault]
@@ -1781,14 +1789,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       switch HistoryItemAction(modifierFlags) {
       case .copy:
-        AppState.shared.popup.close()
+        AppState.shared.popup.close(reason: .itemSelected)
         Clipboard.shared.copy(storedHistoryItem)
       case .paste:
-        AppState.shared.popup.close()
+        AppState.shared.popup.close(reason: .itemSelected)
         let copiedChangeCount = Clipboard.shared.copy(storedHistoryItem)
         Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .pasteWithoutFormatting:
-        AppState.shared.popup.close()
+        AppState.shared.popup.close(reason: .itemSelected)
         let copiedChangeCount = Clipboard.shared.copy(storedHistoryItem, removeFormatting: true)
         Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .unknown:

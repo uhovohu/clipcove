@@ -102,21 +102,12 @@ class Popup {
   static let thumbnailRenderSize: CGFloat = 240
   static let selectionColor = Color.primary.opacity(0.08)
 
+  private static let activeModifierMask: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+
   var isPresented = false
-  var needsResize = false
-  var height: CGFloat = 0
   var headerHeight: CGFloat = 0
   var categoryHeight: CGFloat = 0
   var extraTopHeight: CGFloat = 0
-
-  var minimumHeight: CGFloat {
-    // Reserve space for 3 items
-    return suitableHeight(for: 3 * Popup.itemHeight)
-  }
-
-  func previewHeight(for mainHeight: CGFloat) -> CGFloat {
-    max(Self.previewMinHeight, (mainHeight * Self.previewHeightRatio).rounded())
-  }
 
   @ObservationIgnored
   let filterPopover = FilterPopoverController()
@@ -124,38 +115,39 @@ class Popup {
   @ObservationIgnored
   weak var searchField: DeferredFocusTextField?
 
+  @ObservationIgnored
   private var eventsMonitor: Any?
 
+  @ObservationIgnored
   private var state: PopupState = .toggle
 
   init() {
     KeyboardShortcuts.onKeyDown(for: .popup, action: handleFirstKeyDown)
-    initEventsMonitor()
   }
 
   isolated deinit {
-      deinitEventsMonitor()
+    stopKeyMonitor()
   }
 
-  func initEventsMonitor() {
+  func startKeyMonitor() {
     guard eventsMonitor == nil else { return }
 
-    self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
+    eventsMonitor = NSEvent.addLocalMonitorForEvents(
       matching: [.flagsChanged, .keyDown]
     ) { [weak self] event in
       self?.handleEvent(event) ?? event
     }
   }
 
-  func deinitEventsMonitor() {
+  func stopKeyMonitor() {
     guard let eventsMonitor else { return }
 
     NSEvent.removeMonitor(eventsMonitor)
     self.eventsMonitor = nil
   }
 
-  func open(height: CGFloat) {
-    AppState.shared.appDelegate?.popover.open(height: height)
+  func open(source: PopoverOpenSource = .programmatic) {
+    AppState.shared.coordinator.open(source: source)
   }
 
   func reset() {
@@ -164,30 +156,59 @@ class Popup {
   }
 
   func syncCycleStateIfNeeded() {
-    if state == .opening && NSEvent.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask) {
+    if state == .opening && NSEvent.modifierFlags.isDisjoint(with: Self.activeModifierMask) {
       state = .toggle
     }
   }
 
-  func close() {
-    AppState.shared.appDelegate?.popover.close()  // close() calls reset
+  func close(reason: PopoverCloseReason = .programmatic(restoreFocus: true)) {
+    AppState.shared.coordinator.close(reason: reason)
   }
 
   func isClosed() -> Bool {
-    AppState.shared.appDelegate?.popover.isPresented != true
+    !AppState.shared.coordinator.isPresented
   }
 
   func toggleFilterPopover() {
-    filterPopover.toggle()
+    AppState.shared.coordinator.toggleFilterPopover()
   }
 
   func closeFilterPopover(restoreMainKey: Bool = false) {
-    filterPopover.close(restoreMainKey: restoreMainKey)
+    AppState.shared.coordinator.closeFilterPopover(restoreMainKey: restoreMainKey)
+  }
+
+  func updateHeaderHeight(_ height: CGFloat) {
+    if abs(headerHeight - height) >= 0.5 {
+      headerHeight = height
+    }
+    AppState.shared.coordinator.updateHeaderHeight(height)
+  }
+
+  func updateCategoryHeight(_ height: CGFloat) {
+    if abs(categoryHeight - height) >= 0.5 {
+      categoryHeight = height
+    }
+    AppState.shared.coordinator.updateCategoryHeight(height)
+  }
+
+  func updateExtraTopHeight(_ height: CGFloat) {
+    if abs(extraTopHeight - height) >= 0.5 {
+      extraTopHeight = height
+    }
+    AppState.shared.coordinator.updateExtraTopHeight(height)
+  }
+
+  func updateMeasuredListHeight(_ height: CGFloat) {
+    AppState.shared.coordinator.updateMeasuredListHeight(height)
+  }
+
+  func notifyHistoryLayoutChanged() {
+    AppState.shared.coordinator.notifyHistoryLayoutChanged()
   }
 
   func resetSearchFocus() {
     searchField?.allowsBecomingFirstResponder = false
-    let window = searchField?.window ?? AppState.shared.appDelegate?.popover.window
+    let window = searchField?.window ?? AppState.shared.coordinator.mainWindow
     window?.makeFirstResponder(nil)
   }
 
@@ -211,102 +232,26 @@ class Popup {
     return true
   }
 
-  func preferredHeight(for newHeight: CGFloat) -> CGFloat {
-    var height = newHeight
-
-    let minHeight = max(headerHeight + categoryHeight + Self.verticalPadding, self.minimumHeight)
-
-    height = max(height, minHeight)
-    height = min(height, Self.maxHeight)
-    return height
-  }
-
-  @MainActor
-  func estimatedInitialHeight() -> CGFloat {
-    let history = AppState.shared.history
-    let effectiveHeader = headerHeight > 0 ? headerHeight : (Self.headerHeight + 1)
-    let hasCategories = !HistoryCategory.displayedCategories(
-      showCategories: Defaults[.showCategories],
-      visibleCategories: Defaults[.visibleCategories]
-    ).isEmpty
-    let effectiveCategory = categoryHeight > 0 ? categoryHeight : (hasCategories ? Self.categoryBarHeight : 0)
-
-    let showPinnedSeparately = history.selectedCategory == .all
-    let topPinsVisible = showPinnedSeparately && !history.pinnedItems.isEmpty
-    let scrollRowIDs = showPinnedSeparately
-      ? history.unpinnedRowIDs
-      : (history.pinnedItems.map(\.id) + history.unpinnedRowIDs)
-    let topSeparatorVisible = !scrollRowIDs.isEmpty && topPinsVisible
-    let scrollTopPadding = topSeparatorVisible ? Self.verticalSeparatorPadding : Self.verticalPadding
-    let scrollBottomPadding = Self.verticalPadding
-
-    let effectiveExtraTop: CGFloat
-    if !topPinsVisible {
-      effectiveExtraTop = 0
-    } else if extraTopHeight > 0 {
-      effectiveExtraTop = extraTopHeight
-    } else {
-      let availableBody = max(Self.itemHeight * 3, Self.maxHeight - effectiveHeader - effectiveCategory)
-      let separatorOverhead = topSeparatorVisible ? (Self.verticalPadding + Self.verticalSeparatorPadding + 1) : 0
-      let minUnpinnedHeight = 3 * Self.itemHeight + scrollTopPadding + scrollBottomPadding
-      let maxPinned = scrollRowIDs.isEmpty
-        ? availableBody
-        : max(Self.itemHeight * 3, min(floor((availableBody - separatorOverhead) * 0.5), availableBody - separatorOverhead - minUnpinnedHeight))
-      let pinnedHeight = min(history.estimatedPinnedHeight(maxHeight: maxPinned), maxPinned)
-      effectiveExtraTop = pinnedHeight + separatorOverhead
-    }
-
-    let listHeight = history.estimatedScrollListHeight(
-      rowIDs: scrollRowIDs,
-      topPadding: scrollTopPadding,
-      bottomPadding: scrollBottomPadding,
-      maxHeight: Self.maxHeight
-    )
-
-    let rawTotal = listHeight + effectiveHeader + effectiveCategory + effectiveExtraTop
-    let minTotal = 3 * Self.itemHeight + effectiveHeader + effectiveCategory + effectiveExtraTop
-    return min(max(rawTotal, minTotal), Self.maxHeight)
-  }
-
-  func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
-    return historyListHeight + headerHeight + categoryHeight + extraTopHeight
-  }
-
-  // List height to apply once the filter popover closes; resizing the main
-  // popover while the child is shown makes the child jump.
-  var pendingListHeight: CGFloat?
-
-  func resize(height: CGFloat) {
-    if AppState.shared.isFilterPopoverOpen {
-      pendingListHeight = height
-      return
-    }
-    pendingListHeight = nil
-    self.height = suitableHeight(for: height)
-    let targetHeight = preferredHeight(for: self.height)
-    AppState.shared.appDelegate?.popover.updateSize(
-      NSSize(width: Self.width, height: targetHeight)
-    )
-    AppState.shared.preview.updateSizeIfNeeded(mainHeight: targetHeight)
-    needsResize = false
-  }
-
   private func handleFirstKeyDown() {
     guard !AppState.shared.isEditingItem else { return }
 
     if isClosed() {
-      open(height: height)
+      open(source: .hotkey)
       state = .opening
       KeyboardShortcuts.disable(.popup)  // Handle events via eventsMonitor. Re-enable on popup close
       return
     }
 
     // Maccy was not opened via shortcut. We assume toggle mode and close it
-    close()
+    close(reason: .hotkeyToggle)
   }
 
   private func handleEvent(_ event: NSEvent) -> NSEvent? {
-    guard !AppState.shared.isEditingItem else { return event }
+    guard AppState.shared.coordinator.activeSessionID != nil,
+          !AppState.shared.isEditingItem,
+          NSApp.alertWindow == nil else {
+      return event
+    }
 
     switch event.type {
     case .keyDown:
@@ -319,34 +264,13 @@ class Popup {
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-    if isHotKeyCode(Int(event.keyCode)) {
-      if let item = History.shared.shortcutItem(for: event) {
-        AppState.shared.navigator.select(item: item)
-        let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
-        Task { @MainActor in
-          AppState.shared.history.select(item, flags: modifierFlags)
-        }
-        return nil
-      }
-
-      if state == .opening {
-        state = .cycle
-        // Next 'if' will highlight next item and then return nil
-      }
-
-      if state == .cycle {
-        AppState.shared.navigator.highlightNext(allowCycle: true)
-        return nil
-      }
-
-      if state == .toggle && isHotKeyModifiers(event.modifierFlags) {
-        close()
-        return nil
-      }
+    let appState = AppState.shared
+    let coordinator = appState.coordinator
+    guard coordinator.activeSessionID != nil else {
+      return event
     }
 
-    let appState = AppState.shared
-    let popoverWindow = appState.appDelegate?.popover.window
+    let popoverWindow = coordinator.mainWindow
     let filterWindow = filterPopover.window
     let previewWindow = appState.preview.window
 
@@ -358,17 +282,49 @@ class Popup {
     }
 
     guard let popoverWindow,
+          popoverWindow.attachedSheet == nil,
+          previewWindow?.attachedSheet == nil,
           event.window === popoverWindow || event.window === previewWindow else {
       return event
-    }
-
-    if event.window === previewWindow {
-      popoverWindow.makeKey()
     }
 
     if let inputClient = popoverWindow.firstResponder as? NSTextInputClient,
        inputClient.hasMarkedText() {
       return event
+    }
+    if let previewWindow,
+       event.window === previewWindow,
+       let inputClient = previewWindow.firstResponder as? NSTextInputClient,
+       inputClient.hasMarkedText() {
+      return event
+    }
+
+    if isHotKeyCode(Int(event.keyCode)) {
+      if !appState.isMultiSelecting, let item = History.shared.shortcutItem(for: event) {
+        let modifierFlags = event.modifierFlags.intersection(Self.activeModifierMask)
+        appState.navigator.select(item: item)
+        appState.history.select(item, flags: modifierFlags)
+        return nil
+      }
+
+      if state == .opening {
+        state = .cycle
+        // Next 'if' will highlight next item and then return nil
+      }
+
+      if state == .cycle {
+        appState.navigator.highlightNext(allowCycle: true)
+        return nil
+      }
+
+      if state == .toggle && isHotKeyModifiers(event.modifierFlags) {
+        close(reason: .hotkeyToggle)
+        return nil
+      }
+    }
+
+    if event.window === previewWindow {
+      popoverWindow.makeKey()
     }
 
     if PopupKeyHandler.handleKeyDown(event, appState: appState) {
@@ -395,7 +351,7 @@ class Popup {
     }
 
     if event.keyCode == 51,
-       event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty,
+       event.modifierFlags.intersection(Self.activeModifierMask).isEmpty,
        !appState.history.searchQuery.isEmpty {
       if activateSearchFieldForTyping(),
          event.window !== popoverWindow,
@@ -425,10 +381,15 @@ class Popup {
   }
 
   private func handleFlagsChanged(_ event: NSEvent) -> NSEvent? {
+    guard let sessionID = AppState.shared.coordinator.activeSessionID else {
+      return event
+    }
+
     // If we are in cycle mode, releasing modifiers triggers a selection
     if state == .cycle && allModifiersReleased(event) {
-      let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
-      DispatchQueue.main.async {
+      let modifierFlags = event.modifierFlags.intersection(Self.activeModifierMask)
+      state = .toggle
+      AppState.shared.coordinator.scheduleIfSessionActive(sessionID) {
         AppState.shared.select(flags: modifierFlags)
       }
       return nil
@@ -456,11 +417,11 @@ class Popup {
       return false
     }
 
-    return modifiers.intersection(.deviceIndependentFlagsMask) ==
-      shortcut.modifiers.intersection(.deviceIndependentFlagsMask)
+    return modifiers.intersection(Self.activeModifierMask) ==
+      shortcut.modifiers.intersection(Self.activeModifierMask)
   }
 
   private func allModifiersReleased(_ event: NSEvent) -> Bool {
-    return event.modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask)
+    event.modifierFlags.isDisjoint(with: Self.activeModifierMask)
   }
 }

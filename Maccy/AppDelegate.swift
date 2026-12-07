@@ -10,6 +10,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private let statusItemAnimator = StatusItemCopyAnimator()
+  private var isTrackingStatusMenu = false
 
   @objc
   private lazy var statusItem: NSStatusItem = {
@@ -162,12 +163,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func applicationDidFinishLaunching(_ aNotification: Notification) {
     disableUnusedGlobalHotkeys()
 
-    popover = PopupPopover(
-      statusBarButton: statusItem.button,
-      onClose: { AppState.shared.popup.reset() }
-    ) {
+    let coordinator = AppState.shared.coordinator
+    popover = PopupPopover(coordinator: coordinator) {
       ContentView()
     }
+    coordinator.attach(mainPopover: popover, statusBarButton: statusItem.button)
 
     Task {
       try? await AppState.shared.history.load()
@@ -175,7 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    popover.toggle(height: AppState.shared.popup.height)
+    AppState.shared.coordinator.openIfClosed(source: .reopen)
     return true
   }
 
@@ -187,24 +187,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc
   private func performStatusItemClick() {
-    let eventType = NSApp.currentEvent?.type
-    let modifierFlags = (NSApp.currentEvent?.modifierFlags ?? [])
+    let event = NSApp.currentEvent
+    let eventType = event?.type
+    let modifierFlags = (event?.modifierFlags ?? [])
       .union(NSEvent.modifierFlags)
       .intersection(.deviceIndependentFlagsMask)
 
     if eventType == .rightMouseUp || modifierFlags.contains(.control) {
-      // Keep Nook active while the menu tracks, otherwise it flashes and closes.
-      let wasPresented = popover.isPresented
-      popover.close(restoringFocus: false)
+      AppState.shared.coordinator.beginStatusMenu()
       showStatusMenu()
-      if wasPresented {
-        // Give a menu action (settings, about) a moment to open its window.
-        DispatchQueue.main.async {
-          if !NSApp.windows.contains(where: { $0.isVisible && $0.level == .normal }) {
-            self.popover.restoreFocus()
-          }
-        }
-      }
       return
     }
 
@@ -218,51 +209,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return
     }
 
-    popover.toggle(height: AppState.shared.popup.height)
+    AppState.shared.coordinator.toggleFromStatusButton(event: event)
   }
 
   private func showStatusMenu() {
+    guard let button = statusItem.button else {
+      AppState.shared.coordinator.endStatusMenu()
+      return
+    }
     if let pauseItem = statusMenu.items.first(where: { $0.action == #selector(togglePauseFromMenu) }) {
       pauseItem.state = Clipboard.RecordingState.current != .recording ? .on : .off
     }
+    isTrackingStatusMenu = true
     statusItem.menu = statusMenu
-    statusItem.button?.performClick(nil)
-    statusItem.menu = nil
+    button.performClick(nil)
+    if isTrackingStatusMenu {
+      isTrackingStatusMenu = false
+      statusItem.menu = nil
+      AppState.shared.coordinator.endStatusMenu()
+    }
   }
 
   func menuDidClose(_ menu: NSMenu) {
     if menu === statusMenu {
+      isTrackingStatusMenu = false
       statusItem.menu = nil
+      AppState.shared.coordinator.endStatusMenu()
     }
   }
 
   @objc
   private func openSettingsFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.openedSettings)
     AppState.shared.openPreferences()
   }
 
   @objc
   private func togglePauseFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.togglePause)
     Clipboard.RecordingState.togglePause()
   }
 
   @objc
   private func cleanUpCustomRangeFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.cleanUpRange)
     AppState.shared.cleanUpHistoryInDateRange()
   }
 
   @objc
   private func clearHistoryFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.clearHistory)
     AppState.shared.clearHistory()
   }
 
   @objc
   private func openAboutFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.openedAbout)
     AppState.shared.openAbout()
   }
 
   @objc
   private func quitFromMenu() {
+    AppState.shared.coordinator.recordStatusMenuAction(.quit)
     AppState.shared.quit()
   }
 

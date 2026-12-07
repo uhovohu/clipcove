@@ -73,13 +73,17 @@ enum PopupKeyHandler {
       appState.togglePin()
       return true
     case .selectCurrentItem:
-      appState.select(flags: .currentModifierFlags)
+      let flags = event.modifierFlags
+        .intersection(.deviceIndependentFlagsMask)
+        .subtracting([.capsLock, .numericPad, .function])
+      appState.select(flags: flags)
       return true
     case .close:
       if appState.isMultiSelecting {
+        appState.handledEscapeTimestamp = event.timestamp
         appState.exitMultiSelect()
       } else {
-        appState.popup.close()
+        appState.popup.close(reason: .escapeKey)
       }
       return true
     case .togglePreview:
@@ -90,11 +94,11 @@ enum PopupKeyHandler {
     }
 
     if !appState.isMultiSelecting, let item = appState.history.shortcutItem(for: event) {
+      let flags = event.modifierFlags
+        .intersection(.deviceIndependentFlagsMask)
+        .subtracting([.capsLock, .numericPad, .function])
       appState.navigator.select(item: item)
-      Task {
-        try? await Task.sleep(for: .milliseconds(50))
-        appState.history.select(item, flags: .currentModifierFlags)
-      }
+      appState.history.select(item, flags: flags)
       return true
     }
 
