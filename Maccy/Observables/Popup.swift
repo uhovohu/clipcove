@@ -44,7 +44,6 @@ class Popup {
     "pin": (12.75, 1),
     "pin.slash": (12.75, 1),
     "trash": (12.6, -0.25),
-    "stop": (14, 0),
     "rectangle.leadinghalf.inset.filled": (13.75, 0.5),
     "line.3.horizontal.decrease": (16, 0),
     "magnifyingglass": (13, 0.5),

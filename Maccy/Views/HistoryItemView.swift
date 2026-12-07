@@ -3,24 +3,6 @@ import SwiftUI
 
 struct HistoryItemView: View {
   @Bindable var item: HistoryItemDecorator
-  var previous: HistoryItemDecorator?
-  var next: HistoryItemDecorator?
-  var index: Int
-
-  private var selectionAppearance: SelectionAppearance {
-    let previousSelected = previous?.isSelected ?? false
-    let nextSelected = next?.isSelected ?? false
-    switch (previousSelected, nextSelected) {
-    case (true, false):
-      return .topConnection
-    case (false, true):
-      return .bottomConnection
-    case (true, true):
-      return .topBottomConnection
-    default:
-      return .none
-    }
-  }
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
@@ -31,13 +13,9 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
-      appState.navigator.addToSelection(item: item)
-    } else {
-      let flags = NSEvent.ModifierFlags.currentModifierFlags
-      Task {
-        appState.history.select(item, flags: flags)
-      }
+    let flags = NSEvent.ModifierFlags.currentModifierFlags
+    Task {
+      appState.history.select(item, flags: flags)
     }
   }
 
@@ -51,8 +29,6 @@ struct HistoryItemView: View {
       attributedTitle: item.attributedTitle,
       shortcuts: [],
       isSelected: item.isSelected,
-      selectionIndex: item.multiSelectionIndex,
-      selectionAppearance: selectionAppearance,
       accessibilityLabel: item.accessibilityLabel
     ) {
       Text(verbatim: item.title)

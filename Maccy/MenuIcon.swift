@@ -2,17 +2,36 @@ import AppKit
 import Defaults
 import QuartzCore
 
-enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
+nonisolated struct MenuIconBridge: Defaults.Bridge, Sendable {
+  typealias Value = MenuIcon
+  typealias Serializable = String
+
+  func serialize(_ value: MenuIcon?) -> String? {
+    value?.rawValue
+  }
+
+  func deserialize(_ object: String?) -> MenuIcon? {
+    guard let object else {
+      return nil
+    }
+    return MenuIcon(rawValue: object) ?? .archivebox
+  }
+}
+
+nonisolated enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
+  static let bridge = MenuIconBridge()
+
   case archivebox
-  case maccy
   case clipboard
   case scissors
   case paperclip
 
   var id: Self { self }
 
+  @MainActor
   private static let archiveboxConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
 
+  @MainActor
   var image: NSImage {
     switch self {
     case .archivebox:
@@ -20,8 +39,6 @@ enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
       let image = base.withSymbolConfiguration(Self.archiveboxConfiguration) ?? base
       image.isTemplate = true
       return image
-    case .maccy:
-      return NSImage(named: .maccyStatusBar)!
     case .clipboard:
       return NSImage(named: .clipboard)!
     case .scissors:

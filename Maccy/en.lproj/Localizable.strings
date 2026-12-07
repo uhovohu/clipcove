@@ -10,10 +10,8 @@
 "history_item_unpin_action" = "Unpin";
 "history_item_delete_action" = "Delete";
 "history_item_pinned_accessibility_value" = "Pinned";
-"history_item_selected_accessibility_value" = "Selected, %d of %d";
 "history_item_image_accessibility_label_no_app" = "Image, %dx%d";
 "history_item_image_accessibility_generic" = "Image";
-"toolbar_remove_paste_stack_action" = "Stop paste stack";
 "category_all" = "All";
 "category_pinned" = "Favorites";
 "category_text" = "Text";

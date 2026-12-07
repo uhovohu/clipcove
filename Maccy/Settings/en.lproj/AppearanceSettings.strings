@@ -1,12 +1,4 @@
 "Title" = "Appearance";
-"PopupAt" = "Popup at:";
-"PopupAtCursor" = "Cursor";
-"PopupAtWindowCenter" = "Window center";
-"PopupAtScreenCenter" = "Screen center";
-"PopupAtLastPosition" = "Last position";
-"PopupAtLastLocationReset" = "Reset position";
-"PopupAtTooltip" = "Change the location where popup appears.\nDefault: Cursor.";
-"ActiveScreen" = "Active screen";
 "OpenPreviewAutomatically" = "Open Preview automatically";
 "PreviewDelay" = "Preview delay:";
 "PreviewDelayTooltip" = "Delay in milliseconds until a preview popup is shown.\nDefault: 1500.";
@@ -18,7 +10,6 @@
 "HighlightMatchesTooltip" = "Change the highlighting style for search matches.\nDefault: Bold.";
 "ShowSpecialSymbols" = "Show special symbols";
 "ShowSpecialSymbolsTooltip" = "Show newlines, tabs, leading and trailing spaces via special symbols.";
-"ShowMenuIcon" = "Show menu icon";
 "ShowApplicationIcons" = "Show application icons";
 "ShowHexColorSwatch" = "Show hex color swatch";
 "ShowHexColorSwatchTooltip" = "Show color swatch next to hex color codes.";

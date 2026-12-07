@@ -47,7 +47,7 @@ class SlideoutController {
     if !isOpen {
       guard AppState.shared.popup.isPresented else { return }
       let navigator = AppState.shared.navigator
-      guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
+      guard navigator.leadHistoryItem != nil else { return }
     }
 
     if trigger == .manual {

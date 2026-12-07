@@ -9,58 +9,37 @@ struct PinsView: View {
   @Environment(AppState.self) private var appState
 
   var items: [HistoryItemDecorator]
-  @State private var draggedItems: [HistoryItemDecorator] = []
 
   private var isDragAndDropEnabled: Bool {
     appState.history.searchQuery.isEmpty
   }
 
   var body: some View {
-    LazyVStack(spacing: 0) {
-      if isDragAndDropEnabled {
-        MultipleSelectionListView(items: items) { prev, item, next, index in
-          HistoryItemView(
-            item: item,
-            previous: prev,
-            next: next,
-            index: index
-          )
-          .draggableItem(item)
+    if isDragAndDropEnabled {
+      LazyVStack(spacing: 0) {
+        ForEach(items) { item in
+          HistoryItemView(item: item)
+            .draggableItem(item)
         }
-        .draggableContainer(
-          items: items,
-          contentType: PinReorderDrag.contentType,
-          dragPreview: { draggedItems in
-            MultipleSelectionListView(items: draggedItems) { prev, item, next, index in
-              HistoryItemView(
-                item: item,
-                previous: prev,
-                next: next,
-                index: index
-              )
-            }
+      }
+      .draggableContainer(
+        items: items,
+        contentType: PinReorderDrag.contentType,
+        dragPreview: { draggedItem in
+          HistoryItemView(item: draggedItem)
             .background(.regularMaterial)
-            .clipShape(SelectionAppearance.none.rect(cornerRadius: Popup.cornerRadius))
-          },
-          selection: Binding(
-            get: { appState.navigator.selection },
-            set: { appState.navigator.selection = $0 }
-          ),
-          draggedItems: $draggedItems,
-          moveAction: { source, destination in
-            withAnimation(.default.speed(2)) {
-              move(from: source, to: destination)
-            }
+            .clipShape(.rect(cornerRadius: Popup.cornerRadius, style: .continuous))
+        },
+        moveAction: { source, destination in
+          withAnimation(.default.speed(2)) {
+            move(from: source, to: destination)
           }
-        )
-      } else {
-        MultipleSelectionListView(items: items) { prev, item, next, index in
-          HistoryItemView(
-            item: item,
-            previous: prev,
-            next: next,
-            index: index
-          )
+        }
+      )
+    } else {
+      LazyVStack(spacing: 0) {
+        ForEach(items) { item in
+          HistoryItemView(item: item)
         }
       }
     }

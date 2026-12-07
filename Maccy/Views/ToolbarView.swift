@@ -73,18 +73,16 @@ struct ToolbarView: View {
     case itemOptions
   }
 
-  private var shouldUnpin: Bool {
-    return appState.navigator.selection.items.allSatisfy { $0.isPinned }
+  private var selectedItem: HistoryItemDecorator? {
+    appState.navigator.leadHistoryItem
   }
 
-  private var pinActionDisabled: Bool {
-    return appState.navigator.selection.items.contains { $0.isPinned }
-      && appState.navigator.selection.items.contains { !$0.isPinned }
+  private var shouldUnpin: Bool {
+    selectedItem?.isPinned == true
   }
 
   private var selectedImageItem: HistoryItemDecorator? {
-    guard appState.navigator.selection.count == 1,
-          let item = appState.navigator.selection.first,
+    guard let item = selectedItem,
           item.hasImage else {
       return nil
     }
@@ -102,21 +100,20 @@ struct ToolbarView: View {
   }
 
   private var editItemEnabled: Bool {
-    guard appState.navigator.selection.count == 1 else { return false }
-    guard let item = appState.navigator.selection.first else { return false }
+    guard let item = selectedItem else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
   }
 
   private var editableItem: HistoryItemDecorator? {
     guard editItemEnabled else { return nil }
-    return appState.navigator.selection.first
+    return selectedItem
   }
 
   var body: some View {
     HStack(spacing: Popup.headerActionButtonSpacing) {
       Spacer(minLength: 0)
 
-      if !appState.navigator.selection.isEmpty {
+      if selectedItem != nil {
         // Only for images with recognized text.
         if let selectedImageText {
           ToolbarButton {
@@ -142,7 +139,7 @@ struct ToolbarView: View {
             appState.togglePin()
           }
         } label: {
-          if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
+          if shouldUnpin {
             HeaderIcon(name: "pin.slash")
           } else {
             HeaderIcon(name: "pin")
@@ -154,7 +151,6 @@ struct ToolbarView: View {
           tableName: "PreviewItemView",
           replacementKey: "pinKey"
         )
-        .disabled(pinActionDisabled)
 
         ToolbarButton {
           appState.deleteSelection()
@@ -167,15 +163,6 @@ struct ToolbarView: View {
           tableName: "PreviewItemView",
           replacementKey: "deleteKey"
         )
-      }
-
-      if appState.navigator.pasteStackSelected {
-        ToolbarButton {
-          appState.removePasteStack()
-        } label: {
-          HeaderIcon(name: "stop")
-        }
-        .accessibilityLabel(Text("toolbar_remove_paste_stack_action"))
       }
     }
     // Buttons follow the selection instantly; no fades while browsing the list.

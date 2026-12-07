@@ -118,14 +118,6 @@ struct HistoryListView: View {
     showPinnedSeparately && !pinnedItems.isEmpty
   }
 
-  private var pasteStackVisible: Bool {
-    if let stack = appState.history.pasteStack,
-       !stack.items.isEmpty {
-      return true
-    }
-    return false
-  }
-
   private var topPadding: CGFloat {
     return Popup.verticalPadding
   }
@@ -136,31 +128,14 @@ struct HistoryListView: View {
       .padding(.top, Popup.verticalSeparatorPadding)
   }
 
-  @ViewBuilder
-  private func separator() -> some View {
-    Divider()
-      .padding(.horizontal, Popup.horizontalSeparatorPadding)
-      .padding(.vertical, Popup.verticalSeparatorPadding)
-  }
-
   var body: some View {
     let topPinsVisible = pinsVisible
     let historyEmpty = scrollItems.isEmpty
-    let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
+    let topSeparatorVisible = !historyEmpty && topPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = Popup.verticalPadding
 
     VStack(spacing: 0) {
-      if let stack = appState.history.pasteStack,
-         !stack.items.isEmpty {
-        PasteStackView(stack: stack)
-          .padding(.horizontal, Popup.horizontalPadding)
-
-        if topPinsVisible {
-          separator()
-        }
-      }
-
       if topPinsVisible {
         PinsView(items: pinnedItems)
           .padding(.horizontal, Popup.horizontalPadding)
@@ -175,8 +150,10 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: scrollItems) { previous, item, next, index in
-          HistoryItemView(item: item, previous: previous, next: next, index: index)
+        LazyVStack(spacing: 0) {
+          ForEach(scrollItems) { item in
+            HistoryItemView(item: item)
+          }
         }
         .padding(.horizontal, Popup.horizontalPadding)
         .padding(.top, scrollTopPadding)

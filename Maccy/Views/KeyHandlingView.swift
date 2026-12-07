@@ -27,11 +27,7 @@ enum PopupKeyHandler {
       appState.history.searchQuery = ""
       return true
     case .deleteCurrentItem:
-      if appState.navigator.pasteStackSelected {
-        appState.removePasteStack()
-      } else {
-        appState.deleteSelection()
-      }
+      appState.deleteSelection()
       return true
     case .deleteOneCharFromSearch:
       _ = appState.popup.activateSearchFieldForTyping()
@@ -69,42 +65,6 @@ enum PopupKeyHandler {
         return false
       }
       appState.navigator.highlightFirst()
-      return true
-    case .extendToNext:
-      guard NSApp.characterPickerWindow == nil else {
-        return false
-      }
-      guard appState.multiSelectionEnabled else {
-        return false
-      }
-      appState.navigator.extendHighlightToNext()
-      return true
-    case .extendToLast:
-      guard NSApp.characterPickerWindow == nil else {
-        return false
-      }
-      guard appState.multiSelectionEnabled else {
-        return false
-      }
-      appState.navigator.extendHighlightToLast()
-      return true
-    case .extendToPrevious:
-      guard NSApp.characterPickerWindow == nil else {
-        return false
-      }
-      guard appState.multiSelectionEnabled else {
-        return false
-      }
-      appState.navigator.extendHighlightToPrevious()
-      return true
-    case .extendToFirst:
-      guard NSApp.characterPickerWindow == nil else {
-        return false
-      }
-      guard appState.multiSelectionEnabled else {
-        return false
-      }
-      appState.navigator.extendHighlightToFirst()
       return true
     case .openPreferences:
       appState.openPreferences()

@@ -188,7 +188,6 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     appState.preview.disableAutoOpen()
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false
-    appState.navigator.isManualMultiSelect = false
     if !appState.history.searchQuery.isEmpty {
       appState.history.searchQuery = ""
     }

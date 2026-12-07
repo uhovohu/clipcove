@@ -6,9 +6,7 @@ typealias Reorderable = Identifiable & Equatable
 private struct DraggableContainerModifier<Item: Reorderable, DragPreview: View>: ViewModifier {
   let items: [Item]
   let contentType: UTType
-  let dragPreview: ([Item]) -> DragPreview
-  @Binding var selection: Selection<Item>
-  @Binding var draggedItems: [Item]
+  let dragPreview: (Item) -> DragPreview
 
   let moveAction: (IndexSet, Int) -> Void
 
@@ -41,38 +39,30 @@ private struct DraggableContainerModifier<Item: Reorderable, DragPreview: View>:
 
   private func isDragged(_ item: Any) -> Bool {
     guard let item = item as? Item else { return false }
-    return draggedItems.contains(item)
+    return active == item
   }
 
   private func preview(for item: Any) -> AnyView {
     guard let item = item as? Item else { return AnyView(EmptyView()) }
-    return AnyView(dragPreview(itemsBeingDragged(startingWith: item)))
+    return AnyView(dragPreview(item))
   }
 
   private func startDrag(_ item: Any) {
     guard let item = item as? Item else { return }
     resetDragState()
     active = item
-    draggedItems = itemsBeingDragged(startingWith: item)
     AppState.shared.navigator.isDragAndDropInProgress = true
   }
 
   private func resetDragState() {
-    draggedItems = []
     active = nil
     lastDropPosition = nil
     AppState.shared.navigator.isDragAndDropInProgress = false
   }
 
-  private func itemsBeingDragged(startingWith item: Item) -> [Item] {
-    selection.items.contains(item)
-      ? items.filter { selection.items.contains($0) }
-      : [item]
-  }
-
   private func move(to item: Any, at edge: ReorderableDropEdge) {
     guard let item = item as? Item else { return }
-    guard !draggedItems.contains(item), let current = active else { return }
+    guard let current = active, current != item else { return }
     let dropPosition = DropPosition(itemID: item.id, edge: edge)
     guard dropPosition != lastDropPosition else { return }
     lastDropPosition = dropPosition
@@ -85,17 +75,7 @@ private struct DraggableContainerModifier<Item: Reorderable, DragPreview: View>:
       edge: edge
     ) else { return }
 
-    let source = sourceIndexes
-    guard !source.isEmpty else { return }
-    moveAction(source, destinationIndex)
-  }
-
-  private var sourceIndexes: IndexSet {
-    var source = IndexSet()
-    for (index, item) in items.enumerated() where draggedItems.contains(item) {
-      source.insert(index)
-    }
-    return source
+    moveAction(IndexSet(integer: currentIndex), destinationIndex)
   }
 }
 
@@ -225,9 +205,7 @@ extension View {
   func draggableContainer<Item: Reorderable, DragPreview: View>(
     items: [Item],
     contentType: UTType,
-    @ViewBuilder dragPreview: @escaping ([Item]) -> DragPreview,
-    selection: Binding<Selection<Item>>,
-    draggedItems: Binding<[Item]>,
+    @ViewBuilder dragPreview: @escaping (Item) -> DragPreview,
     moveAction: @escaping (IndexSet, Int) -> Void
   ) -> some View {
     modifier(
@@ -235,8 +213,6 @@ extension View {
         items: items,
         contentType: contentType,
         dragPreview: dragPreview,
-        selection: selection,
-        draggedItems: draggedItems,
         moveAction: moveAction
       )
     )

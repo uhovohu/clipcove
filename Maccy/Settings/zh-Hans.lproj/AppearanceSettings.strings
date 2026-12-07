@@ -1,12 +1,4 @@
 "Title" = "外观";
-"PopupAt" = "弹窗位置：";
-"PopupAtCursor" = "光标";
-"PopupAtWindowCenter" = "窗口中心";
-"PopupAtScreenCenter" = "屏幕中央";
-"PopupAtLastPosition" = "最后位置";
-"PopupAtLastLocationReset" = "重置位置";
-"PopupAtTooltip" = "更改弹窗显示的位置。\n默认：光标。";
-"ActiveScreen" = "活动屏幕";
 "OpenPreviewAutomatically" = "自动打开预览";
 "PreviewDelay" = "预览延迟：";
 "PreviewDelayTooltip" = "延迟以毫秒为单位，直到显示预览弹出窗口。\n默认：1500。";
@@ -18,7 +10,6 @@
 "HighlightMatchesTooltip" = "更改搜索匹配项的突出显示样式。\n默认：粗体。";
 "ShowSpecialSymbols" = "显示特殊符号";
 "ShowSpecialSymbolsTooltip" = "通过特殊符号显示换行符、制表符、前导和尾随空格。";
-"ShowMenuIcon" = "显示菜单栏图标";
 "ShowApplicationIcons" = "显示应用程序图标";
 "ShowHexColorSwatch" = "显示十六进制颜色色块";
 "ShowHexColorSwatchTooltip" = "在十六进制颜色代码旁边显示颜色色块。";

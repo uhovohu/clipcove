@@ -65,33 +65,6 @@ private struct PreviewRowAnchorRepresentable: NSViewRepresentable {
   }
 }
 
-enum SelectionAppearance {
-  case none
-  case topConnection
-  case bottomConnection
-  case topBottomConnection
-
-  func rect(cornerRadius: CGFloat) -> some Shape {
-    var cornerRadii = RectangleCornerRadii()
-    switch self {
-    case .none:
-      cornerRadii.topLeading = cornerRadius
-      cornerRadii.topTrailing = cornerRadius
-      cornerRadii.bottomLeading = cornerRadius
-      cornerRadii.bottomTrailing = cornerRadius
-    case .topConnection:
-      cornerRadii.bottomLeading = cornerRadius
-      cornerRadii.bottomTrailing = cornerRadius
-    case .bottomConnection:
-      cornerRadii.topLeading = cornerRadius
-      cornerRadii.topTrailing = cornerRadius
-    case .topBottomConnection:
-      break
-    }
-    return .rect(cornerRadii: cornerRadii, style: .continuous)
-  }
-}
-
 struct ListItemView<Title: View, ID: Hashable>: View {
   var id: ID
   var selectionId: UUID
@@ -101,9 +74,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
   var isSelected: Bool
-  var selectionIndex: Int?
   var help: LocalizedStringKey?
-  var selectionAppearance: SelectionAppearance = .none
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
   @ViewBuilder var title: () -> Title
@@ -112,17 +83,8 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   @Environment(AppState.self) private var appState
   @Environment(ModifierFlags.self) private var modifierFlags
 
-  // Use the same selection number for the visible badge and accessibility value.
-  private var displaySelectionIndex: String? {
-    selectionIndex.map { "\($0 + 1)" }
-  }
-
   private var isPreviewAnchorRow: Bool {
-    guard isSelected, selectionId == appState.navigator.leadSelection else { return false }
-    if appState.navigator.pasteStackSelected {
-      return selectionIndex != nil
-    }
-    return true
+    isSelected && selectionId == appState.navigator.leadSelection
   }
 
   var body: some View {
@@ -167,19 +129,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       Spacer()
 
       HStack(spacing: 5) {
-        if let displaySelectionIndex {
-          Text(displaySelectionIndex)
-            .font(.caption)
-            .frame(minWidth: 10, alignment: .center)
-            .padding(3)
-            .background(
-              Color.secondary.opacity(isSelected ? 0.5 : 0.8),
-              in: Capsule()
-            )
-            .foregroundStyle(Color.white)
-            .accessibilityHidden(true)
-        }
-
         if !shortcuts.isEmpty {
           ZStack(alignment: .trailing) {
             ForEach(shortcuts) { shortcut in
@@ -202,7 +151,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     // The slight opcaity white background is a workaround
     .background(
       isSelected ? Popup.selectionColor : .white.opacity(0.001),
-      in: selectionAppearance.rect(cornerRadius: Popup.cornerRadius)
+      in: .rect(cornerRadius: Popup.cornerRadius, style: .continuous)
     )
     .background {
       if isPreviewAnchorRow {
@@ -212,7 +161,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
-    .accessibilityValue(Text(displaySelectionIndex ?? ""))
     .hoverSelectionId(selectionId)
     .help(help ?? "")
   }

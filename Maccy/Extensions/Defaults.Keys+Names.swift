@@ -11,31 +11,18 @@ nonisolated struct StorageType: Sendable {
 }
 
 nonisolated extension Defaults.Keys {
-#if DEBUG
-  // UI Tests bundle preferences
-  static let testingSuiteName = "\(Bundle.main.bundleIdentifier ?? "com.uhovohu.Nook").uitests"
-
-  // When UI tests run with the `enable-testing` argument, window and pin
-  // preferences are stored in a separate xcuitest bundle
-  nonisolated(unsafe) private static let preferencesSuite: UserDefaults = AppDelegate.isTesting
-    ? (UserDefaults(suiteName: testingSuiteName) ?? .standard)
-    : .standard
-#else
-  nonisolated(unsafe) private static let preferencesSuite: UserDefaults = .standard
-#endif
-
-  static let clearOnQuit = Key<Bool>("clearOnQuit", default: false, suite: preferencesSuite)
-  static let clearSystemClipboard = Key<Bool>("clearSystemClipboard", default: false, suite: preferencesSuite)
-  static let clipboardCheckInterval = Key<Double>("clipboardCheckInterval", default: 0.5, suite: preferencesSuite)
+  static let clearOnQuit = Key<Bool>("clearOnQuit", default: false)
+  static let clearSystemClipboard = Key<Bool>("clearSystemClipboard", default: false)
+  static let clipboardCheckInterval = Key<Double>("clipboardCheckInterval", default: 0.5)
   static let enabledPasteboardTypes = Key<Set<NSPasteboard.PasteboardType>>(
-    "enabledPasteboardTypes", default: Set(StorageType.all.types), suite: preferencesSuite
+    "enabledPasteboardTypes", default: Set(StorageType.all.types)
   )
-  static let highlightMatch = Key<HighlightMatch>("highlightMatch", default: .bold, suite: preferencesSuite)
-  static let ignoreAllAppsExceptListed = Key<Bool>("ignoreAllAppsExceptListed", default: false, suite: preferencesSuite)
-  static let ignoreEvents = Key<Bool>("ignoreEvents", default: false, suite: preferencesSuite)
-  static let ignoreOnlyNextEvent = Key<Bool>("ignoreOnlyNextEvent", default: false, suite: preferencesSuite)
-  static let ignoreRegexp = Key<[String]>("ignoreRegexp", default: [], suite: preferencesSuite)
-  static let ignoredApps = Key<[String]>("ignoredApps", default: [], suite: preferencesSuite)
+  static let highlightMatch = Key<HighlightMatch>("highlightMatch", default: .bold)
+  static let ignoreAllAppsExceptListed = Key<Bool>("ignoreAllAppsExceptListed", default: false)
+  static let ignoreEvents = Key<Bool>("ignoreEvents", default: false)
+  static let ignoreOnlyNextEvent = Key<Bool>("ignoreOnlyNextEvent", default: false)
+  static let ignoreRegexp = Key<[String]>("ignoreRegexp", default: [])
+  static let ignoredApps = Key<[String]>("ignoredApps", default: [])
   static let ignoredPasteboardTypes = Key<Set<String>>(
     "ignoredPasteboardTypes",
     default: Set([
@@ -44,28 +31,24 @@ nonisolated extension Defaults.Keys {
       "com.typeit4me.clipping",
       "de.petermaurer.TransientPasteboardType",
       "net.antelle.keeweb"
-    ]),
-    suite: preferencesSuite
+    ])
   )
-  static let lastReviewRequestedAt = Key<Date>("lastReviewRequestedAt", default: Date.now, suite: preferencesSuite)
-  static let menuIcon = Key<MenuIcon>("menuIcon", default: .archivebox, suite: preferencesSuite)
-  static let menuIconAnimation = Key<Bool>("menuIconAnimation", default: true, suite: preferencesSuite)
-  static let migrations = Key<[String: Bool]>("migrations", default: [:], suite: preferencesSuite)
-  static let numberOfUsages = Key<Int>("numberOfUsages", default: 0, suite: preferencesSuite)
-  static let pasteByDefault = Key<Bool>("pasteByDefault", default: false, suite: preferencesSuite)
-  static let pinOrder = Key<PinOrder>("pinOrder", default: PinOrder(), suite: preferencesSuite)
-  static let openPreviewAutomatically = Key<Bool>("openPreviewAutomatically", default: true, suite: preferencesSuite)
-  static let previewDelay = Key<Int>("previewDelay", default: 1500, suite: preferencesSuite)
-  static let removeFormattingByDefault = Key<Bool>("removeFormattingByDefault", default: false, suite: preferencesSuite)
-  static let searchMode = Key<Search.Mode>("searchMode", default: .exact, suite: preferencesSuite)
-  static let showSpecialSymbols = Key<Bool>("showSpecialSymbols", default: true, suite: preferencesSuite)
-  static let size = Key<Int>("historySize", default: 200, suite: preferencesSuite)
-  static let sortBy = Key<Sorter.By>("sortBy", default: .lastCopiedAt, suite: preferencesSuite)
-  static let suppressClearAlert = Key<Bool>("suppressClearAlert", default: false, suite: preferencesSuite)
-  static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: false, suite: preferencesSuite)
-  static let showCategories = Key<Bool>("showCategories", default: true, suite: preferencesSuite)
-  static let showHexColorSwatch = Key<Bool>("showHexColorSwatch", default: true, suite: preferencesSuite)
+  static let menuIcon = Key<MenuIcon>("menuIcon", default: .archivebox)
+  static let menuIconAnimation = Key<Bool>("menuIconAnimation", default: true)
+  static let pasteByDefault = Key<Bool>("pasteByDefault", default: false)
+  static let pinOrder = Key<PinOrder>("pinOrder", default: PinOrder())
+  static let openPreviewAutomatically = Key<Bool>("openPreviewAutomatically", default: true)
+  static let previewDelay = Key<Int>("previewDelay", default: 1500)
+  static let removeFormattingByDefault = Key<Bool>("removeFormattingByDefault", default: false)
+  static let searchMode = Key<Search.Mode>("searchMode", default: .exact)
+  static let showSpecialSymbols = Key<Bool>("showSpecialSymbols", default: true)
+  static let size = Key<Int>("historySize", default: 200)
+  static let sortBy = Key<Sorter.By>("sortBy", default: .lastCopiedAt)
+  static let suppressClearAlert = Key<Bool>("suppressClearAlert", default: false)
+  static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: false)
+  static let showCategories = Key<Bool>("showCategories", default: true)
+  static let showHexColorSwatch = Key<Bool>("showHexColorSwatch", default: true)
   static let visibleCategories = Key<Set<HistoryCategory>>(
-    "visibleCategories", default: Set(HistoryCategory.configurableCases), suite: preferencesSuite
+    "visibleCategories", default: Set(HistoryCategory.configurableCases)
   )
 }

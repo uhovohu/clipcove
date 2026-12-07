@@ -16,8 +16,6 @@ enum SettingsLayout {
 class AppState: Sendable {
   static let shared = AppState(history: History.shared)
 
-  let multiSelectionEnabled = false
-
   var appDelegate: AppDelegate?
   var popup: Popup
   var history: History
@@ -46,13 +44,8 @@ class AppState: Sendable {
 
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
-    if !navigator.selection.isEmpty {
-      if navigator.isMultiSelectInProgress {
-        navigator.isManualMultiSelect = false
-        history.startPasteStack(selection: &navigator.selection, flags: modifierFlags)
-      } else {
-        history.select(navigator.selection.first, flags: modifierFlags)
-      }
+    if let selectedItem = navigator.leadHistoryItem {
+      history.select(selectedItem, flags: modifierFlags)
     } else {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
@@ -96,17 +89,10 @@ class AppState: Sendable {
 
   @MainActor
   func togglePin() {
+    guard let item = navigator.leadHistoryItem else { return }
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
-        history.togglePin(item)
-      }
+      history.togglePin(item)
     }
-  }
-
-  @MainActor
-  func removePasteStack() {
-    history.interruptPasteStack()
-    navigator.highlightFirst()
   }
 
   @MainActor
@@ -115,9 +101,7 @@ class AppState: Sendable {
     let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
-        history.delete(item)
-      }
+      history.delete(leadItem)
       navigator.select(item: nextUnselectedItem)
     }
   }

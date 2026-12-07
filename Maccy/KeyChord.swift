@@ -31,10 +31,6 @@ enum KeyChord: CaseIterable {
   case moveToLast
   case moveToPrevious
   case moveToFirst
-  case extendToNext
-  case extendToLast
-  case extendToPrevious
-  case extendToFirst
   case openPreferences
   case pinOrUnpin
   case selectCurrentItem
@@ -82,36 +78,28 @@ enum KeyChord: CaseIterable {
       self = .deleteOneCharFromSearch
     case (.w, [.control]):
       self = .deleteLastWordFromSearch
-    case (.downArrow, [.shift]),
-         (.n, [.control, .shift]):
-      self = AppState.shared.multiSelectionEnabled ? .extendToNext : .moveToNext
     case (.downArrow, []),
+         (.downArrow, [.shift]),
          (.n, [.control]),
+         (.n, [.control, .shift]),
          (.j, [.control]):
       self = .moveToNext
-    case (.downArrow, [.command, .shift]),
-         (.downArrow, [.option, .shift]),
-         (.n, [.control, .option, .shift]):
-      self = AppState.shared.multiSelectionEnabled ? .extendToLast : .moveToLast
     case (.downArrow, _) where modifierFlags.contains(.command) || modifierFlags.contains(.option),
          (.n, [.control, .option]),
+         (.n, [.control, .option, .shift]),
          (.pageDown, []):
       self = .moveToLast
-    case (.upArrow, [.shift]),
-         (.p, [.control, .shift]):
-      self = AppState.shared.multiSelectionEnabled ? .extendToPrevious : .moveToPrevious
     case (.upArrow, []),
-         (.p, [.control]):
+         (.upArrow, [.shift]),
+         (.p, [.control]),
+         (.p, [.control, .shift]):
       self = .moveToPrevious
     case (.k, [.control]) where !AppState.shared.navigator.isFirstItemHighlighted:
       // See https://github.com/p0deje/Maccy/issues/1055
       self = .moveToPrevious
-    case (.upArrow, [.command, .shift]),
-         (.upArrow, [.option, .shift]),
-         (.p, [.control, .option, .shift]):
-      self = AppState.shared.multiSelectionEnabled ? .extendToFirst : .moveToFirst
     case (.upArrow, _) where modifierFlags.contains(.command) || modifierFlags.contains(.option),
          (.p, [.control, .option]),
+         (.p, [.control, .option, .shift]),
          (.pageUp, []):
       self = .moveToFirst
     case (KeyChord.pinKey, KeyChord.pinModifiers):

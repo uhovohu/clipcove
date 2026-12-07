@@ -20,10 +20,6 @@ struct ContentView: View {
           )
         }
         .animation(.default.speed(3), value: appState.history.items)
-        .animation(
-          .default.speed(3),
-          value: appState.history.pasteStack?.id
-        )
         .onMouseMove {
           appState.navigator.isKeyboardNavigating = false
         }

@@ -3,7 +3,6 @@ import KeyboardShortcuts
 import SwiftUI
 
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-  nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
   var popover: PopupPopover!
 
   var statusBarButton: NSStatusBarButton? {
@@ -87,13 +86,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
-    #if DEBUG
-    if Self.isTesting {
-      // Start from a clean slate for the isolated testing preferences.
-      UserDefaults.standard.removePersistentDomain(forName: Defaults.Keys.testingSuiteName)
-    }
-    #endif
-
     // Bridge PopupPopover via AppDelegate.
     AppState.shared.appDelegate = self
 
@@ -138,7 +130,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
-    migrateUserDefaults()
     disableUnusedGlobalHotkeys()
 
     popover = PopupPopover(
@@ -162,44 +153,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if Defaults[.clearOnQuit] {
       AppState.shared.history.clear()
     }
-  }
-
-  private func ensureMigration(key: String, _ action: () -> Void) {
-    if Defaults[.migrations][key] != true {
-      action()
-      Defaults[.migrations][key] = true
-    }
-  }
-
-  @MainActor
-  private func migrateUserDefaults() {
-    ensureMigration(key: "2025-07-04-add-jpeg-heic") {
-      var types = Defaults[.enabledPasteboardTypes]
-      if !types.isDisjoint(with: StorageType.images.types) {
-        types.formUnion(StorageType.images.types)
-      }
-      Defaults[.enabledPasteboardTypes] = types
-    }
-
-    ensureMigration(key: "2026-08-12-cleanup-orphaned-history-item-contents") {
-      _ = try? Storage.shared.cleanupOrphanedContents()
-    }
-
-    ensureMigration(key: "2026-08-31-sanitize-history-item-titles") {
-      _ = try? Storage.shared.sanitizeTitles()
-    }
-
-    ensureMigration(key: "2026-09-15-remove-unpersistable-contents") {
-      _ = try? Storage.shared.removeUnpersistableContents()
-    }
-
-    // The following defaults are not used in Maccy 2.x
-    // and should be removed in 3.x.
-    // - LaunchAtLogin__hasMigrated
-    // - avoidTakingFocus
-    // - saratovSeparator
-    // - maxMenuItemLength
-    // - maxMenuItems
   }
 
   @objc
