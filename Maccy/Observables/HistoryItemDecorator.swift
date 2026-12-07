@@ -45,6 +45,32 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
 
+  var canMultiSelect: Bool {
+    guard !item.hasImageContent, item.fileURLs.isEmpty else {
+      return false
+    }
+    if let text = item.text, !text.isEmpty {
+      return true
+    }
+    return item.hasTextContent && !previewText.string.isEmpty
+  }
+
+  var multiSelectPlainText: String? {
+    guard !item.hasImageContent, item.fileURLs.isEmpty else {
+      return nil
+    }
+    if let text = item.text, !text.isEmpty {
+      return text
+    }
+    if let rtfText = item.rtf?.string, !rtfText.isEmpty {
+      return rtfText
+    }
+    if let htmlText = item.html?.string, !htmlText.isEmpty {
+      return htmlText
+    }
+    return nil
+  }
+
   var previewImageGenerationTask: Task<(), Error>?
   var thumbnailImageGenerationTask: Task<(), Error>?
   var previewImage: NSImage?

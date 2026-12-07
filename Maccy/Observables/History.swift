@@ -647,6 +647,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredPinnedItems.removeAll { $0 == item }
     filteredUnpinnedItems.removeAll { $0 == item }
     sessionLog.removeValues { $0 == item.item }
+    AppState.shared.removeCheckedID(item.id)
 
     updateUnpinnedShortcuts()
     Task {
@@ -811,6 +812,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
       return item
     }
+  }
+
+  func storedItem(withID id: UUID) -> HistoryItemDecorator? {
+    firstStoredItem { $0.id == id }
   }
 
   private func firstStoredItem(

@@ -42,3 +42,5 @@
 "filter_date_custom" = "Custom Date";
 "filter_date_start" = "From";
 "filter_date_end" = "To";
+"multi_select_tooltip" = "Select multiple";
+"multi_select_copy_tooltip" = "Copy selected";

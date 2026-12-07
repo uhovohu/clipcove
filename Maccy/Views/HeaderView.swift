@@ -435,6 +435,22 @@ struct HeaderView: View {
 
         HStack(alignment: .center, spacing: Popup.headerActionButtonSpacing) {
           ToolbarButton {
+            if appState.isMultiSelecting {
+              appState.commitMultiSelect()
+            } else {
+              appState.enterMultiSelect()
+            }
+          } label: {
+            HeaderIcon(
+              name: appState.isMultiSelecting ? "checkmark" : "checklist",
+              color: appState.isMultiSelecting ? Color.accentColor : Popup.headerIconColor
+            )
+            .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
+          }
+          .help(Text(appState.isMultiSelecting ? "multi_select_copy_tooltip" : "multi_select_tooltip"))
+          .accessibilityLabel(Text(appState.isMultiSelecting ? "multi_select_copy_tooltip" : "multi_select_tooltip"))
+
+          ToolbarButton {
             controller.togglePreview()
           } label: {
             HeaderIcon(name: "rectangle.leadinghalf.inset.filled")

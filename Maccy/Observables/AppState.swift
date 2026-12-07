@@ -25,6 +25,8 @@ class AppState: Sendable {
   var isEditingItem: Bool = false
   var isFilterPopoverOpen: Bool = false
   var suppressMainPopoverCloseForFilter: Bool = false
+  var isMultiSelecting: Bool = false
+  var checkedIDs: [UUID] = []
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress
       || isEditingItem
@@ -44,12 +46,58 @@ class AppState: Sendable {
 
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
+    guard !isMultiSelecting else { return }
+
     if let selectedItem = navigator.leadHistoryItem {
       history.select(selectedItem, flags: modifierFlags)
     } else {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
     }
+  }
+
+  func multiSelectOrder(for id: UUID) -> Int? {
+    checkedIDs.firstIndex(of: id).map { $0 + 1 }
+  }
+
+  func enterMultiSelect() {
+    checkedIDs = []
+    isMultiSelecting = true
+  }
+
+  func exitMultiSelect() {
+    guard isMultiSelecting || !checkedIDs.isEmpty else { return }
+    isMultiSelecting = false
+    checkedIDs = []
+  }
+
+  func toggleMultiSelect(_ item: HistoryItemDecorator) {
+    guard isMultiSelecting, item.canMultiSelect else { return }
+    if let index = checkedIDs.firstIndex(of: item.id) {
+      checkedIDs.remove(at: index)
+    } else {
+      checkedIDs.append(item.id)
+    }
+  }
+
+  func removeCheckedID(_ id: UUID) {
+    checkedIDs.removeAll { $0 == id }
+  }
+
+  @MainActor
+  func commitMultiSelect() {
+    let texts = checkedIDs.compactMap { id in
+      history.storedItem(withID: id)?.multiSelectPlainText
+    }
+    guard !texts.isEmpty else {
+      exitMultiSelect()
+      return
+    }
+
+    let merged = texts.joined(separator: "\n")
+    Clipboard.shared.copyInMaccy(merged)
+    exitMultiSelect()
+    popup.close()
   }
 
   @MainActor

@@ -76,7 +76,11 @@ enum PopupKeyHandler {
       appState.select(flags: .currentModifierFlags)
       return true
     case .close:
-      appState.popup.close()
+      if appState.isMultiSelecting {
+        appState.exitMultiSelect()
+      } else {
+        appState.popup.close()
+      }
       return true
     case .togglePreview:
       appState.preview.togglePreview()
@@ -85,7 +89,7 @@ enum PopupKeyHandler {
       break
     }
 
-    if let item = appState.history.shortcutItem(for: event) {
+    if !appState.isMultiSelecting, let item = appState.history.shortcutItem(for: event) {
       appState.navigator.select(item: item)
       Task {
         try? await Task.sleep(for: .milliseconds(50))

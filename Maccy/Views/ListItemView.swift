@@ -65,6 +65,31 @@ private struct PreviewRowAnchorRepresentable: NSViewRepresentable {
   }
 }
 
+private struct MultiSelectBadge: View {
+  let order: Int?
+
+  var body: some View {
+    ZStack {
+      if let order {
+        Circle()
+          .fill(Color.secondary.opacity(0.2))
+        Circle()
+          .strokeBorder(Color.secondary, lineWidth: 1)
+        Text("\(order)")
+          .font(.system(size: order >= 100 ? 7.5 : (order >= 10 ? 9 : 10), weight: .medium).monospacedDigit())
+          .foregroundStyle(.secondary)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+      } else {
+        Circle()
+          .strokeBorder(Color.secondary, lineWidth: 1)
+      }
+    }
+    .frame(width: 16, height: 16)
+    .accessibilityHidden(true)
+  }
+}
+
 struct ListItemView<Title: View, ID: Hashable>: View {
   var id: ID
   var selectionId: UUID
@@ -74,6 +99,9 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
   var isSelected: Bool
+  var isMultiSelecting: Bool = false
+  var canMultiSelect: Bool = true
+  var multiSelectOrder: Int?
   var help: LocalizedStringKey?
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
@@ -89,6 +117,11 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
   var body: some View {
     HStack(spacing: 0) {
+      if isMultiSelecting {
+        MultiSelectBadge(order: multiSelectOrder)
+          .padding(.leading, Popup.itemHorizontalPadding)
+      }
+
       if showIcons, let appIcon {
         VStack {
           Spacer(minLength: 0)
@@ -143,6 +176,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       }
       .padding(.trailing, Popup.itemHorizontalPadding)
     }
+    .opacity(isMultiSelecting && !canMultiSelect ? 0.4 : 1)
     .frame(minHeight: Popup.itemHeight)
     .id(id)
     .frame(maxWidth: .infinity, alignment: .leading)

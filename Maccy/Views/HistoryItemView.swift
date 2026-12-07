@@ -13,6 +13,11 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
+    if appState.isMultiSelecting {
+      guard item.canMultiSelect else { return }
+      appState.toggleMultiSelect(item)
+      return
+    }
     let flags = NSEvent.ModifierFlags.currentModifierFlags
     Task {
       appState.history.select(item, flags: flags)
@@ -29,6 +34,9 @@ struct HistoryItemView: View {
       attributedTitle: item.attributedTitle,
       shortcuts: [],
       isSelected: item.isSelected,
+      isMultiSelecting: appState.isMultiSelecting,
+      canMultiSelect: item.canMultiSelect,
+      multiSelectOrder: appState.multiSelectOrder(for: item.id),
       accessibilityLabel: item.accessibilityLabel
     ) {
       Text(verbatim: item.title)

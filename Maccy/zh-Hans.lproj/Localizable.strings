@@ -42,3 +42,5 @@
 "filter_date_custom" = "自定义日期";
 "filter_date_start" = "开始";
 "filter_date_end" = "结束";
+"multi_select_tooltip" = "多选";
+"multi_select_copy_tooltip" = "合并复制";
