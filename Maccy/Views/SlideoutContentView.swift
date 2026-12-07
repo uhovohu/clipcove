@@ -15,7 +15,7 @@ struct SlideoutContentView: View {
 
       // Same margin on all four sides, top included (below the divider).
       content
-        .padding()
+        .padding(Popup.previewPadding)
     }
   }
 

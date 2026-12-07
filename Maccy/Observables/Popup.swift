@@ -25,6 +25,7 @@ class Popup {
 
   // OneClip-aligned layout metrics (pt)
   static let headerHeight: CGFloat = 36
+  static let previewPadding: CGFloat = 16
   static let headerHorizontalPadding: CGFloat = 14
   static let headerTrailingPadding: CGFloat = 10
   static let headerIconSpacing: CGFloat = 6

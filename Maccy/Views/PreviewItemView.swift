@@ -70,9 +70,10 @@ struct PreviewItemView: View {
 
       Spacer(minLength: 0)
 
-      // Same margin above and below the divider as around the pane.
+      // Full width of the pane, same margin above and below as around it.
       Divider()
-        .padding(.vertical)
+        .padding(.horizontal, -Popup.previewPadding)
+        .padding(.vertical, Popup.previewPadding)
 
       if let application = item.application {
         HStack(spacing: 3) {
