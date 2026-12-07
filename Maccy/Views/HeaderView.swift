@@ -442,8 +442,7 @@ struct HeaderView: View {
             }
           } label: {
             HeaderIcon(
-              name: appState.isMultiSelecting ? "checkmark" : "checklist",
-              color: appState.isMultiSelecting ? Color.accentColor : Popup.headerIconColor
+              name: appState.isMultiSelecting ? "checkmark.square.fill" : "checkmark.square"
             )
             .contentShape(RoundedRectangle(cornerRadius: Popup.headerButtonCornerRadius))
           }

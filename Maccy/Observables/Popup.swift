@@ -47,8 +47,8 @@ class Popup {
     "rectangle.leadinghalf.inset.filled": (13.75, 0.5),
     "line.3.horizontal.decrease": (16, 0),
     "magnifyingglass": (13, 0.5),
-    "checklist": (14, 0),
-    "checkmark": (14, 0),
+    "checkmark.square": (14, 0),
+    "checkmark.square.fill": (14, 0),
   ]
 
   enum FilterPanel {

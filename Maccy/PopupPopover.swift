@@ -73,8 +73,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   ) {
     self.statusBarButton = statusBarButton
     self.onClose = onClose
-    let hostingController = NSHostingController(rootView: view())
-    hostingController.sizingOptions = []
+    let hostingController = firstMouseViewController(view())
 
     self.popover = NSPopover()
     self.popover.behavior = .transient
@@ -288,4 +287,20 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     let buttonFrameInScreen = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
     return buttonFrameInScreen.contains(NSEvent.mouseLocation)
   }
+}
+
+
+// Clicks on a popover that is not the key window (e.g. the main list while the
+// preview bubble holds key) act right away instead of only making it key.
+final class FirstMouseHostingView: NSHostingView<AnyView> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+@MainActor
+func firstMouseViewController<Content: View>(_ rootView: Content) -> NSViewController {
+  let hostingView = FirstMouseHostingView(rootView: AnyView(rootView))
+  hostingView.sizingOptions = []
+  let controller = NSViewController()
+  controller.view = hostingView
+  return controller
 }

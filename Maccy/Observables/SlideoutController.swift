@@ -214,13 +214,12 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
       return false
     }
 
-    let hostingController = NSHostingController(
-      rootView: SlideoutContentView()
+    let hostingController = firstMouseViewController(
+      SlideoutContentView()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(AppState.shared)
         .environment(ModifierFlags())
     )
-    hostingController.sizingOptions = []
 
     let popover = NSPopover()
     popover.behavior = .transient
