@@ -30,7 +30,20 @@ class SlideoutController {
     popoverController.containsMouseLocation(point)
   }
 
+  var isOpening: Bool {
+    popoverController.isOpening
+  }
+
   func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
+    if !isOpen,
+       let mainPopover = AppState.shared.appDelegate?.popover,
+       mainPopover.isShowAnimating {
+      mainPopover.runAfterShow { [weak self] in
+        self?.togglePreview(trigger: trigger)
+      }
+      return
+    }
+
     if !isOpen {
       guard AppState.shared.popup.isPresented else { return }
       let navigator = AppState.shared.navigator
@@ -152,6 +165,10 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
 
   private var isClosingProgrammatically = false
   private var pendingClosedByStatusButton = false
+  // Guards against closing the preview again while it is already closing
+  // (the main popover's willClose closes the preview too).
+  private var isClosing = false
+  private(set) var isOpening = false
 
   init(onClose: @escaping () -> Void) {
     self.onClose = onClose
@@ -224,13 +241,16 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     targetPositioningRect = initialRect
     recordTargetMetadata(target)
 
+    isOpening = true
     popover.show(relativeTo: initialRect, of: mainView, preferredEdge: .minX)
+    isOpening = false
     observeWindowKeyIfNeeded()
     restoreMainWindowKeyIfNeeded()
     return true
   }
 
   func close() {
+    guard !isClosing else { return }
     stopDisplayLink()
     cancelMidpointFallback()
     removeWindowKeyObserver()
@@ -241,9 +261,11 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     }
 
     if popover.isShown {
+      isClosing = true
       isClosingProgrammatically = true
       popover.close()
       isClosingProgrammatically = false
+      isClosing = false
     }
     cleanupAfterClose()
   }
@@ -333,14 +355,31 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
     let wasProgrammatic = isClosingProgrammatically
     let closedByStatusButton = pendingClosedByStatusButton
     pendingClosedByStatusButton = false
-    cleanupAfterClose()
+    isClosing = true
+    defer { isClosing = false }
+    // Keep the popover object until popoverDidClose; releasing it inside its
+    // own close callback is not safe.
+    stopDisplayLink()
+    cancelMidpointFallback()
+    removeWindowKeyObserver()
     onClose()
 
     if !wasProgrammatic {
-      AppState.shared.appDelegate?.popover.closeFromPreviewOutsideDismiss(
-        closedByStatusButton: closedByStatusButton
-      )
+      // AppKit also closes this child popover from inside the main popover's
+      // own close; closing the main one again right here would close it twice
+      // (over-release, crash). Defer, and skip if it is already gone.
+      DispatchQueue.main.async {
+        guard let mainPopover = AppState.shared.appDelegate?.popover,
+              mainPopover.isPresented else { return }
+        mainPopover.closeFromPreviewOutsideDismiss(closedByStatusButton: closedByStatusButton)
+      }
     }
+  }
+
+  func popoverDidClose(_ notification: Notification) {
+    // A new preview may already be open; only clean up the one that closed.
+    guard let closed = notification.object as? NSPopover, closed === popover else { return }
+    cleanupAfterClose()
   }
 
   // MARK: - Positioning

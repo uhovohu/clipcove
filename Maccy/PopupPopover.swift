@@ -11,6 +11,16 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   private var isClosingProgrammatically = false
   private var closedByStatusButtonAt: CFTimeInterval = 0
   private var outsideClickMonitor: Any?
+  // True from show() until popoverDidShow (the grow animation).
+  private(set) var isShowAnimating = false
+  private var afterShowAction: (() -> Void)?
+
+  // Runs once the show animation has finished. A child popover shown while
+  // the main one is still animating is not seen as its child, and AppKit
+  // closes the main popover.
+  func runAfterShow(_ action: @escaping () -> Void) {
+    afterShowAction = action
+  }
 
   var isPresented: Bool {
     popover.isShown
@@ -104,6 +114,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
       NSApp.unhideWithoutActivation()
     }
 
+    isShowAnimating = true
     popover.show(relativeTo: statusBarButton.bounds, of: statusBarButton, preferredEdge: .minY)
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKey()
@@ -131,6 +142,10 @@ class PopupPopover: NSObject, NSPopoverDelegate {
       return false
     }
 
+    if AppState.shared.preview.isOpening {
+      return false
+    }
+
     if isMouseDown && AppState.shared.preview.containsMouseLocation(NSEvent.mouseLocation) {
       return false
     }
@@ -152,12 +167,19 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   }
 
   func popoverDidShow(_ notification: Notification) {
+    isShowAnimating = false
     window?.makeKey()
     AppState.shared.popup.resetSearchFocus()
     AppState.shared.popup.syncCycleStateIfNeeded()
+    if let action = afterShowAction {
+      afterShowAction = nil
+      action()
+    }
   }
 
   func popoverWillClose(_ notification: Notification) {
+    isShowAnimating = false
+    afterShowAction = nil
     let appState = AppState.shared
     appState.popup.closeFilterPopover()
     appState.popup.resetSearchFocus()
@@ -219,6 +241,13 @@ class PopupPopover: NSObject, NSPopoverDelegate {
         guard let self, self.isPresented,
               NSApp.alertWindow == nil,
               !AppState.shared.suppressPopupAutoClose else { return }
+        // While a popover is still animating in, its window can let a click
+        // through to the app behind it. A click over either bubble is ours.
+        let location = NSEvent.mouseLocation
+        if self.containsMouseLocation(location)
+            || AppState.shared.preview.containsMouseLocation(location) {
+          return
+        }
         // Focus already went to whatever was clicked.
         self.previousApplication = nil
         self.close(restoringFocus: false)
