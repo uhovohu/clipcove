@@ -18,8 +18,13 @@ class AppState: Sendable {
   var preview: SlideoutController
 
   var isEditingItem: Bool = false
+  var isFilterPopoverOpen: Bool = false
+  var suppressMainPopoverCloseForFilter: Bool = false
   var suppressPopupAutoClose: Bool {
-    return navigator.isDragAndDropInProgress || isEditingItem
+    return navigator.isDragAndDropInProgress
+      || isEditingItem
+      || isFilterPopoverOpen
+      || suppressMainPopoverCloseForFilter
   }
 
   var searchVisible: Bool {

@@ -19,17 +19,52 @@ enum PopupState {
 @Observable
 class Popup {
   static let width: CGFloat = 320
+  static let previewWidth: CGFloat = 276
   static let maxHeight: CGFloat = 450
   static let minimumPreviewHeight: CGFloat = 150
 
   // OneClip-aligned layout metrics (pt)
   static let headerHeight: CGFloat = 36
   static let headerHorizontalPadding: CGFloat = 14
-  static let headerIconSpacing: CGFloat = 10
+  static let headerTrailingPadding: CGFloat = 10
+  static let headerIconSpacing: CGFloat = 6
+  static let headerActionButtonSpacing: CGFloat = 4
+  static let headerButtonHeight: CGFloat = 22
+  static let headerButtonCornerRadius: CGFloat = 6
+  static let headerPreviewButtonWidth: CGFloat = 24
+  static let headerFilterButtonWidth: CGFloat = 22
+  static let headerIconColor = Color.secondary
   static let searchIconSize: CGFloat = 13
   static let searchFontSize: CGFloat = 13.5
-  static let clearButtonIconSize: CGFloat = 14
   static let previewButtonIconSize: CGFloat = 15.5
+  static let filterButtonIconSize: CGFloat = 14
+
+  enum FilterPanel {
+    static let width: CGFloat = 480
+    static let horizontalPadding: CGFloat = 16
+    static let topPadding: CGFloat = 14
+    static let bottomPadding: CGFloat = 16
+    static let sectionSpacing: CGFloat = 16
+    static let sectionTitleSpacing: CGFloat = 10
+    static let sectionTitleFontSize: CGFloat = 13
+    static let gridSpacing: CGFloat = 8
+    static let chipHeight: CGFloat = 36
+    static let chipHorizontalPadding: CGFloat = 12
+    static let chipIconSpacing: CGFloat = 8
+    static let chipIconSize: CGFloat = 13
+    static let chipAppIconSize: CGFloat = 16
+    static let chipAppIconCornerRadius: CGFloat = 4
+    static let chipFontSize: CGFloat = 13
+    static let chipBackground = Color.primary.opacity(0.06)
+    static let chipHoverBackground = Color.primary.opacity(0.10)
+    static let chipSelectedBackground = Color.primary.opacity(0.16)
+    static let chipSelectedBorder = Color.primary.opacity(0.22)
+    static let customDateTopSpacing: CGFloat = 10
+    static let customDateRowHeight: CGFloat = 34
+    static let customDateCornerRadius: CGFloat = 10
+    static let customDateEditorSpacing: CGFloat = 8
+    static let customDateEditorBackground = Color.primary.opacity(0.04)
+  }
 
   static let categoryBarHeight: CGFloat = 43
   static let categoryHorizontalPadding: CGFloat = 12
@@ -69,6 +104,12 @@ class Popup {
     // Reserve space for 3 items
     return suitableHeight(for: 3 * Popup.itemHeight)
   }
+
+  @ObservationIgnored
+  let filterPopover = FilterPopoverController()
+
+  @ObservationIgnored
+  weak var searchField: DeferredFocusTextField?
 
   private var eventsMonitor: Any?
 
@@ -119,6 +160,41 @@ class Popup {
 
   func isClosed() -> Bool {
     AppState.shared.appDelegate?.popover.isPresented != true
+  }
+
+  func toggleFilterPopover() {
+    filterPopover.toggle()
+  }
+
+  func closeFilterPopover(restoreMainKey: Bool = false) {
+    filterPopover.close(restoreMainKey: restoreMainKey)
+  }
+
+  func resetSearchFocus() {
+    searchField?.allowsBecomingFirstResponder = false
+    let window = searchField?.window ?? AppState.shared.appDelegate?.popover.window
+    window?.makeFirstResponder(nil)
+  }
+
+  @discardableResult
+  func activateSearchFieldForTyping() -> Bool {
+    guard Defaults[.showSearch],
+          let searchField,
+          let window = searchField.window else {
+      return false
+    }
+
+    searchField.allowsBecomingFirstResponder = true
+    guard window.makeFirstResponder(searchField) else {
+      return false
+    }
+
+    if let editor = searchField.currentEditor() as? NSTextView {
+      let end = (editor.string as NSString).length
+      editor.selectedRange = NSRange(location: end, length: 0)
+      editor.inputContext?.activate()
+    }
+    return true
   }
 
   func preferredHeight(for newHeight: CGFloat) -> CGFloat {
@@ -177,7 +253,7 @@ class Popup {
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
     if isHotKeyCode(Int(event.keyCode)) {
-      if let item = History.shared.pressedShortcutItem {
+      if let item = History.shared.shortcutItem(for: event) {
         AppState.shared.navigator.select(item: item)
         let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
         Task { @MainActor in
@@ -202,7 +278,62 @@ class Popup {
       }
     }
 
-    return event
+    let appState = AppState.shared
+    let popoverWindow = appState.appDelegate?.popover.window
+    let filterWindow = filterPopover.window
+
+    if filterPopover.isShown,
+       (event.window === popoverWindow || event.window === filterWindow),
+       KeyChord(event) == .close {
+      closeFilterPopover(restoreMainKey: true)
+      return nil
+    }
+
+    guard let popoverWindow, event.window === popoverWindow else {
+      return event
+    }
+
+    if let inputClient = popoverWindow.firstResponder as? NSTextInputClient,
+       inputClient.hasMarkedText() {
+      return event
+    }
+
+    if PopupKeyHandler.handleKeyDown(event, appState: appState) {
+      return nil
+    }
+
+    if searchField?.currentEditor() != nil {
+      return event
+    }
+
+    if isTypableKeyEvent(event) {
+      _ = activateSearchFieldForTyping()
+      return event
+    }
+
+    if event.keyCode == 51,
+       event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty,
+       !appState.history.searchQuery.isEmpty {
+      _ = activateSearchFieldForTyping()
+      return event
+    }
+
+    let commandModifiers = event.modifierFlags.intersection([.command, .control, .option])
+    return commandModifiers.isEmpty ? nil : event
+  }
+
+  private func isTypableKeyEvent(_ event: NSEvent) -> Bool {
+    let modifiers = event.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting([.capsLock, .shift, .numericPad, .function])
+    guard modifiers.isEmpty else { return false }
+    guard let characters = event.characters, !characters.isEmpty else { return false }
+
+    return characters.unicodeScalars.contains { scalar in
+      scalar.value >= 0x20
+        && scalar.value != 0x7F
+        && !(0xF700...0xF8FF).contains(scalar.value)
+    }
   }
 
   private func handleFlagsChanged(_ event: NSEvent) -> NSEvent? {

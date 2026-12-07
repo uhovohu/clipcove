@@ -74,44 +74,61 @@ struct PreviewItemView: View {
       if let application = item.application {
         HStack(spacing: 3) {
           Text("Application", tableName: "PreviewItemView")
+            .fixedSize(horizontal: true, vertical: false)
           AppImageView(
             appImage: item.applicationImage,
             size: NSSize(width: 11, height: 11)
           )
           Text(application)
+            .truncationMode(.tail)
         }
+        .lineLimit(1)
       }
 
       if item.hasImage, let image = item.item.image {
         HStack(spacing: 3) {
           Text("Dimensions", tableName: "PreviewItemView")
+            .fixedSize(horizontal: true, vertical: false)
           Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
         }
+        .lineLimit(1)
       }
 
       if item.hasImage, let size = item.imageSize {
         HStack(spacing: 3) {
           Text("Size", tableName: "PreviewItemView")
+            .fixedSize(horizontal: true, vertical: false)
           Text(size)
         }
+        .lineLimit(1)
       }
 
       HStack(spacing: 3) {
         Text("FirstCopyTime", tableName: "PreviewItemView")
+          .fixedSize(horizontal: true, vertical: false)
         Text(item.item.firstCopiedAt, style: .date)
+          .fixedSize(horizontal: true, vertical: false)
         Text(item.item.firstCopiedAt, style: .time)
+          .fixedSize(horizontal: true, vertical: false)
       }
+      .lineLimit(1)
 
       HStack(spacing: 3) {
         Text("LastCopyTime", tableName: "PreviewItemView")
+          .fixedSize(horizontal: true, vertical: false)
         Text(item.item.lastCopiedAt, style: .date)
+          .fixedSize(horizontal: true, vertical: false)
         Text(item.item.lastCopiedAt, style: .time)
+          .fixedSize(horizontal: true, vertical: false)
       }
+      .lineLimit(1)
 
       HStack(spacing: 3) {
         Text("NumberOfCopies", tableName: "PreviewItemView")
+          .fixedSize(horizontal: true, vertical: false)
         Text(String(item.item.numberOfCopies))
       }
+      .lineLimit(1)
     }
     .controlSize(.small)
   }

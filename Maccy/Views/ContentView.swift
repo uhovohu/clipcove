@@ -5,23 +5,19 @@ struct ContentView: View {
   @State private var appState = AppState.shared
   @State private var modifierFlags = ModifierFlags()
 
-  @FocusState private var searchFocused: Bool
-
   var body: some View {
-    KeyHandlingView(searchQuery: $appState.history.searchQuery, searchFocused: $searchFocused) {
+    KeyHandlingView {
       VStack(spacing: 0) {
         SlideoutView(controller: appState.preview) {
           HeaderView(
-            controller: appState.preview,
-            searchFocused: $searchFocused
+            controller: appState.preview
           )
 
           CategoryTabsView(selectedCategory: $appState.history.selectedCategory)
 
           VStack(alignment: .leading, spacing: 0) {
             HistoryListView(
-              searchQuery: $appState.history.searchQuery,
-              searchFocused: $searchFocused
+              searchQuery: $appState.history.searchQuery
             )
 
             FooterView(footer: appState.footer)
@@ -31,9 +27,6 @@ struct ContentView: View {
             .default.speed(3),
             value: appState.history.pasteStack?.id
           )
-          .onAppear {
-            searchFocused = true
-          }
           .onMouseMove {
             appState.navigator.isKeyboardNavigating = false
           }
@@ -50,9 +43,10 @@ struct ContentView: View {
     .environment(modifierFlags)
     .environment(\.scenePhase, appState.popup.isPresented ? .active : .background)
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
-      // A sheet's text controls otherwise remain the logical focus target after
-      // dismissal, preventing the popup's key handler from receiving shortcuts.
-      searchFocused = !isEditingItem
+      if !isEditingItem {
+        appState.appDelegate?.popover.window?.makeKey()
+        appState.popup.resetSearchFocus()
+      }
     }
   }
 }

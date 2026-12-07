@@ -10,7 +10,7 @@ enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
 
   var id: Self { self }
 
-  private static let archiveboxConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+  private static let archiveboxConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
 
   var image: NSImage {
     switch self {

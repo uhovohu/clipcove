@@ -1,15 +1,13 @@
 import SwiftUI
 
 struct ListHeaderView: View {
-  @FocusState.Binding var searchFocused: Bool
   @Binding var searchQuery: String
 
   @Environment(AppState.self) private var appState
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    SearchFieldView(placeholder: "search_placeholder", query: $searchQuery)
-      .focused($searchFocused)
+    SearchFieldView(placeholderKey: "search_placeholder", query: $searchQuery)
       .frame(maxWidth: .infinity)
       .onChange(of: scenePhase) {
         if scenePhase == .background && !searchQuery.isEmpty {

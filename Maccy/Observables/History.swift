@@ -8,6 +8,7 @@ import Sauce
 import Settings
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum HistoryCategory: String, CaseIterable, Identifiable {
   case all
@@ -49,6 +50,213 @@ enum HistoryCategory: String, CaseIterable, Identifiable {
   }
 }
 
+enum HistoryFilterType: String, CaseIterable, Identifiable {
+  case text
+  case image
+  case file
+  case video
+  case audio
+  case document
+  case archive
+  case application
+
+  var id: Self { self }
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .text: return "filter_type_text"
+    case .image: return "filter_type_image"
+    case .file: return "filter_type_file"
+    case .video: return "filter_type_video"
+    case .audio: return "filter_type_audio"
+    case .document: return "filter_type_document"
+    case .archive: return "filter_type_archive"
+    case .application: return "filter_type_application"
+    }
+  }
+
+  var symbolName: String {
+    switch self {
+    case .text: return "doc.text"
+    case .image: return "photo"
+    case .file: return "doc"
+    case .video: return "video"
+    case .audio: return "music.note"
+    case .document: return "doc.richtext"
+    case .archive: return "archivebox"
+    case .application: return "square.stack.3d.up"
+    }
+  }
+
+  private static let videoTypes: [UTType] = [.movie, .video]
+  private static let audioTypes: [UTType] = [.audio]
+  private static let documentTypes: [UTType] = [
+    .pdf,
+    .presentation,
+    .spreadsheet,
+    .text,
+    .rtf,
+    .rtfd,
+    .epub,
+    UTType("com.microsoft.word.doc"),
+    UTType("org.openxmlformats.wordprocessingml.document"),
+    UTType("com.apple.iwork.pages.pages"),
+    UTType("com.apple.iwork.pages.sffpages"),
+    UTType("org.oasis-open.opendocument.text")
+  ].compactMap { $0 }
+  private static let archiveTypes: [UTType] = [
+    .archive,
+    UTType("com.rarlab.rar-archive")
+  ].compactMap { $0 }
+  private static let applicationTypes: [UTType] = [.application, .applicationBundle]
+
+  func matches(_ decorator: HistoryItemDecorator) -> Bool {
+    let item = decorator.item
+    switch self {
+    case .text:
+      return !item.hasImageContent && item.fileURLs.isEmpty && item.hasTextContent
+    case .image:
+      return item.hasImageContent
+    case .file:
+      return !item.fileURLs.isEmpty
+    case .video:
+      return matchesAnyFileURL(item.fileURLs) { type, _ in
+        Self.videoTypes.contains { type.conforms(to: $0) }
+      }
+    case .audio:
+      return matchesAnyFileURL(item.fileURLs) { type, _ in
+        Self.audioTypes.contains { type.conforms(to: $0) }
+      }
+    case .document:
+      return matchesAnyFileURL(item.fileURLs) { type, _ in
+        !type.conforms(to: .image) && Self.documentTypes.contains { type.conforms(to: $0) }
+      }
+    case .archive:
+      return matchesAnyFileURL(item.fileURLs) { type, ext in
+        ext == "rar" || Self.archiveTypes.contains { type.conforms(to: $0) }
+      }
+    case .application:
+      return matchesAnyFileURL(item.fileURLs) { type, _ in
+        Self.applicationTypes.contains { type.conforms(to: $0) }
+      }
+    }
+  }
+
+  private func matchesAnyFileURL(_ urls: [URL], predicate: (UTType, String) -> Bool) -> Bool {
+    guard !urls.isEmpty else { return false }
+    return urls.contains { url in
+      let ext = url.pathExtension.lowercased()
+      let resolvedType = (!ext.isEmpty ? UTType(filenameExtension: ext) : nil)
+        ?? (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType)
+      guard let resolvedType else { return false }
+      return predicate(resolvedType, ext)
+    }
+  }
+}
+
+enum HistoryDatePreset: String, CaseIterable, Identifiable {
+  case today
+  case yesterday
+  case thisWeek
+  case thisMonth
+
+  var id: Self { self }
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .today: return "filter_date_today"
+    case .yesterday: return "filter_date_yesterday"
+    case .thisWeek: return "filter_date_this_week"
+    case .thisMonth: return "filter_date_this_month"
+    }
+  }
+
+  var symbolName: String {
+    switch self {
+    case .today: return "sun.max"
+    case .yesterday: return "sunrise"
+    case .thisWeek: return "calendar"
+    case .thisMonth: return "calendar.badge.clock"
+    }
+  }
+}
+
+enum HistoryDateFilter: Equatable {
+  case preset(HistoryDatePreset)
+  case custom(start: Date, end: Date)
+
+  func matches(_ date: Date, calendar: Calendar = .current, now: Date = .now) -> Bool {
+    switch self {
+    case .preset(.today):
+      return calendar.isDate(date, inSameDayAs: now)
+    case .preset(.yesterday):
+      guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else {
+        return false
+      }
+      return calendar.isDate(date, inSameDayAs: yesterday)
+    case .preset(.thisWeek):
+      guard let interval = calendar.dateInterval(of: .weekOfYear, for: now) else {
+        return false
+      }
+      return interval.contains(date)
+    case .preset(.thisMonth):
+      guard let interval = calendar.dateInterval(of: .month, for: now) else {
+        return false
+      }
+      return interval.contains(date)
+    case let .custom(start, end):
+      let lower = calendar.startOfDay(for: min(start, end))
+      let upperDayStart = calendar.startOfDay(for: max(start, end))
+      guard let upperExclusive = calendar.date(byAdding: .day, value: 1, to: upperDayStart) else {
+        return date >= lower
+      }
+      return date >= lower && date < upperExclusive
+    }
+  }
+}
+
+struct HistorySourceApp: Identifiable, Equatable {
+  static let universalClipboardID = "__universal_clipboard__"
+
+  let id: String
+  let name: String
+  let applicationImage: ApplicationImage
+
+  static func == (lhs: HistorySourceApp, rhs: HistorySourceApp) -> Bool {
+    lhs.id == rhs.id && lhs.name == rhs.name
+  }
+
+  static func identifier(for item: HistoryItem) -> String? {
+    if item.universalClipboard {
+      return universalClipboardID
+    }
+    return item.application
+  }
+}
+
+struct HistoryFilter: Equatable {
+  var type: HistoryFilterType?
+  var sourceAppID: String?
+  var date: HistoryDateFilter?
+
+  var isEmpty: Bool {
+    type == nil && sourceAppID == nil && date == nil
+  }
+
+  func matches(_ decorator: HistoryItemDecorator, now: Date = .now) -> Bool {
+    if let type, !type.matches(decorator) {
+      return false
+    }
+    if let sourceAppID, HistorySourceApp.identifier(for: decorator.item) != sourceAppID {
+      return false
+    }
+    if let date, !date.matches(decorator.item.lastCopiedAt, now: now) {
+      return false
+    }
+    return true
+  }
+}
+
 @Observable
 class History: ItemsContainer { // swiftlint:disable:this type_body_length
   static let shared = History()
@@ -78,42 +286,72 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var selectedCategory: HistoryCategory = .all {
     didSet {
       guard selectedCategory != oldValue else { return }
-      updateFilteredItems()
-      if selectedCategory == .all && searchQuery.isEmpty {
-        AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
-      } else {
-        AppState.shared.navigator.highlightFirst()
-      }
-      AppState.shared.popup.needsResize = true
+      applyFilterChange()
     }
   }
 
+  var filter = HistoryFilter() {
+    didSet {
+      guard filter != oldValue else { return }
+      applyFilterChange()
+    }
+  }
+
+  var hasActiveFilters: Bool {
+    !filter.isEmpty
+  }
+
+  var availableSourceApps: [HistorySourceApp] {
+    var seen = Set<String>()
+    var apps: [HistorySourceApp] = []
+    for decorator in ConcatenatedCollection(allPinnedItems, allUnpinnedItems) {
+      guard let id = HistorySourceApp.identifier(for: decorator.item),
+            seen.insert(id).inserted,
+            let name = decorator.application else {
+        continue
+      }
+      apps.append(
+        HistorySourceApp(
+          id: id,
+          name: name,
+          applicationImage: decorator.applicationImage
+        )
+      )
+    }
+    return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
   private var isFiltered: Bool {
-    !searchQuery.isEmpty || selectedCategory != .all
+    !searchQuery.isEmpty || selectedCategory != .all || !filter.isEmpty
   }
 
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
       guard searchQuery != previousSearchQuery else { return }
       throttler.throttle { [self] in
-        updateFilteredItems()
-
-        if searchQuery.isEmpty && selectedCategory == .all {
-          AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
-        } else {
-          AppState.shared.navigator.highlightFirst()
-        }
-
-        AppState.shared.popup.needsResize = true
+        applyFilterChange()
       }
     }
+  }
+
+  private func applyFilterChange() {
+    updateFilteredItems()
+    if !isFiltered {
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    } else {
+      AppState.shared.navigator.highlightFirst()
+    }
+    AppState.shared.popup.needsResize = true
   }
 
   var pressedShortcutItem: HistoryItemDecorator? {
     guard let event = NSApp.currentEvent else {
       return nil
     }
+    return shortcutItem(for: event)
+  }
 
+  func shortcutItem(for event: NSEvent) -> HistoryItemDecorator? {
     let modifierFlags = event.modifierFlags
       .intersection(.deviceIndependentFlagsMask)
       .subtracting(.capsLock)
@@ -589,19 +827,25 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func updateFilteredItems() {
+    let now = Date.now
+    let activeFilter = filter
+    let matchesFilter: (HistoryItemDecorator) -> Bool = { decorator in
+      activeFilter.isEmpty || activeFilter.matches(decorator, now: now)
+    }
+
     let pinnedPool: [HistoryItemDecorator]
     let unpinnedPool: [HistoryItemDecorator]
 
     switch selectedCategory {
     case .all:
-      pinnedPool = allPinnedItems
-      unpinnedPool = allUnpinnedItems
+      pinnedPool = allPinnedItems.filter(matchesFilter)
+      unpinnedPool = allUnpinnedItems.filter(matchesFilter)
     case .pinned:
-      pinnedPool = allPinnedItems
+      pinnedPool = allPinnedItems.filter(matchesFilter)
       unpinnedPool = []
     case .text, .image, .file, .link:
-      pinnedPool = allPinnedItems.filter { selectedCategory.matches($0) }
-      unpinnedPool = allUnpinnedItems.filter { selectedCategory.matches($0) }
+      pinnedPool = allPinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
+      unpinnedPool = allUnpinnedItems.filter { selectedCategory.matches($0) && matchesFilter($0) }
     }
 
     filteredPinnedItems = filteredItems(

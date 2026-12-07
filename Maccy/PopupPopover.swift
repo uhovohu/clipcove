@@ -56,6 +56,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
 
     let appState = AppState.shared
     appState.preview.placement = appState.preview.computePlacement(anchorButton: statusBarButton)
+    appState.popup.resetSearchFocus()
 
     let targetHeight = appState.popup.preferredHeight(for: height)
     popover.contentSize = NSSize(width: appState.popup.currentWidth, height: targetHeight)
@@ -109,11 +110,14 @@ class PopupPopover: NSObject, NSPopoverDelegate {
 
   func popoverDidShow(_ notification: Notification) {
     window?.makeKey()
+    AppState.shared.popup.resetSearchFocus()
     AppState.shared.popup.syncCycleStateIfNeeded()
   }
 
   func popoverWillClose(_ notification: Notification) {
     let appState = AppState.shared
+    appState.popup.closeFilterPopover()
+    appState.popup.resetSearchFocus()
     appState.popup.isPresented = false
     appState.preview.isOpen = false
     appState.preview.disableAutoOpen()
@@ -125,6 +129,9 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     }
     if appState.history.selectedCategory != .all {
       appState.history.selectedCategory = .all
+    }
+    if !appState.history.filter.isEmpty {
+      appState.history.filter = HistoryFilter()
     }
     statusBarButton?.isHighlighted = false
     onClose()

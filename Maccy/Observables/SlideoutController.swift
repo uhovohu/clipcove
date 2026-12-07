@@ -15,7 +15,7 @@ enum SlideoutToggleTrigger {
 @Observable
 class SlideoutController {
   var slideoutWidth: CGFloat {
-    Defaults[.previewWidth]
+    Popup.previewWidth
   }
 
   var placement: SlideoutPlacement = .left
