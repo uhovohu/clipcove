@@ -24,7 +24,7 @@ enum SelectionAppearance {
     case .topBottomConnection:
       break
     }
-    return .rect(cornerRadii: cornerRadii)
+    return .rect(cornerRadii: cornerRadii, style: .continuous)
   }
 }
 
@@ -66,7 +66,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       }
 
       Spacer()
-        .frame(width: showIcons ? 5 : 10)
+        .frame(width: showIcons ? 5 : Popup.itemHorizontalPadding)
 
       if let accessoryImage {
         Image(nsImage: accessoryImage)
@@ -78,10 +78,14 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
       if let image {
         Image(nsImage: image)
+          .resizable()
+          .scaledToFill()
+          .frame(width: Popup.thumbnailSize, height: Popup.thumbnailSize)
+          .clipShape(RoundedRectangle(cornerRadius: Popup.thumbnailCornerRadius, style: .continuous))
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)
-          .padding(.vertical, 5)
+          .padding(.vertical, Popup.thumbnailVerticalPadding)
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)
@@ -116,16 +120,16 @@ struct ListItemView<Title: View, ID: Hashable>: View {
           }
         }
       }
-      .padding(.trailing, 10)
+      .padding(.trailing, Popup.itemHorizontalPadding)
     }
     .frame(minHeight: Popup.itemHeight)
     .id(id)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .foregroundStyle(isSelected ? Color.white : .primary)
+    .foregroundStyle(.primary)
     // macOS 26 broke hovering if no background is present.
     // The slight opcaity white background is a workaround
     .background(
-      isSelected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
+      isSelected ? Popup.selectionColor : .white.opacity(0.001),
       in: selectionAppearance.rect(cornerRadius: Popup.cornerRadius)
     )
     .accessibilityElement(children: .ignore)

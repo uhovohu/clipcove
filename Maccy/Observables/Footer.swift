@@ -1,3 +1,4 @@
+import AppKit
 import Defaults
 import SwiftUI
 
@@ -80,5 +81,41 @@ class Footer: ItemsContainer {
         AppState.shared.quit()
       }
     ]
+  }
+
+  @MainActor
+  func triggerClear() {
+    guard let item = items.first(where: { $0.title == "clear" }) else {
+      return
+    }
+
+    if Defaults[.suppressClearAlert] {
+      item.action()
+    } else if AppState.shared.popup.isPresented {
+      item.showConfirmation = true
+    } else {
+      presentClearAlert(for: item)
+    }
+  }
+
+  @MainActor
+  private func presentClearAlert(for item: FooterItem) {
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = NSLocalizedString("clear_alert_message", comment: "")
+    alert.informativeText = NSLocalizedString("clear_alert_comment", comment: "")
+    let confirmButton = alert.addButton(withTitle: NSLocalizedString("clear_alert_confirm", comment: ""))
+    confirmButton.hasDestructiveAction = true
+    alert.addButton(withTitle: NSLocalizedString("clear_alert_cancel", comment: ""))
+    alert.showsSuppressionButton = true
+
+    NSApp.activate(ignoringOtherApps: true)
+    let response = alert.runModal()
+    if alert.suppressionButton?.state == .on {
+      Defaults[.suppressClearAlert] = true
+    }
+    if response == .alertFirstButtonReturn {
+      item.action()
+    }
   }
 }

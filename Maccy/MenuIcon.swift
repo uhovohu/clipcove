@@ -10,10 +10,13 @@ enum MenuIcon: String, CaseIterable, Identifiable, Defaults.Serializable {
 
   var id: Self { self }
 
+  private static let archiveboxConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+
   var image: NSImage {
     switch self {
     case .archivebox:
-      let image = NSImage(systemSymbolName: "archivebox", accessibilityDescription: nil)!
+      let base = NSImage(systemSymbolName: "archivebox", accessibilityDescription: nil)!
+      let image = base.withSymbolConfiguration(Self.archiveboxConfiguration) ?? base
       image.isTemplate = true
       return image
     case .maccy:

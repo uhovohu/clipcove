@@ -13,7 +13,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   static var previewImageSize: NSSize { NSScreen.main?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
-  static var thumbnailImageSize: NSSize { NSSize(width: 340, height: Defaults[.imageMaxHeight]) }
+  static var thumbnailImageSize: NSSize {
+    let maxSide = max(Popup.thumbnailRenderSize, CGFloat(Defaults[.imageMaxHeight]) * 2)
+    return NSSize(width: maxSide, height: maxSide)
+  }
 
   let id = UUID()
 

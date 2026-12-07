@@ -16,6 +16,8 @@ struct ContentView: View {
             searchFocused: $searchFocused
           )
 
+          CategoryTabsView(selectedCategory: $appState.history.selectedCategory)
+
           VStack(alignment: .leading, spacing: 0) {
             HistoryListView(
               searchQuery: $appState.history.searchQuery,
@@ -29,7 +31,6 @@ struct ContentView: View {
             .default.speed(3),
             value: appState.history.pasteStack?.id
           )
-          .padding(.horizontal, Popup.horizontalPadding)
           .onAppear {
             searchFocused = true
           }

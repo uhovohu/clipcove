@@ -2,7 +2,7 @@ import Defaults
 import KeyboardShortcuts
 import SwiftUI
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
   var popover: PopupPopover!
 
@@ -17,7 +17,57 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     statusItem.button?.image = Defaults[.menuIcon].image
     statusItem.button?.imagePosition = .imageLeft
     statusItem.button?.target = self
+    statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     return statusItem
+  }()
+
+  private lazy var statusMenu: NSMenu = {
+    let menu = NSMenu()
+    menu.delegate = self
+
+    let settingsItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_settings", comment: ""),
+      action: #selector(openSettingsFromMenu),
+      keyEquivalent: ""
+    )
+    settingsItem.target = self
+    menu.addItem(settingsItem)
+
+    let pauseItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_pause", comment: ""),
+      action: #selector(togglePauseFromMenu),
+      keyEquivalent: ""
+    )
+    pauseItem.target = self
+    menu.addItem(pauseItem)
+
+    let clearItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_clear", comment: ""),
+      action: #selector(clearHistoryFromMenu),
+      keyEquivalent: ""
+    )
+    clearItem.target = self
+    menu.addItem(clearItem)
+
+    menu.addItem(.separator())
+
+    let aboutItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_about", comment: ""),
+      action: #selector(openAboutFromMenu),
+      keyEquivalent: ""
+    )
+    aboutItem.target = self
+    menu.addItem(aboutItem)
+
+    let quitItem = NSMenuItem(
+      title: NSLocalizedString("status_menu_quit", comment: ""),
+      action: #selector(quitFromMenu),
+      keyEquivalent: ""
+    )
+    quitItem.target = self
+    menu.addItem(quitItem)
+
+    return menu
   }()
 
   // Base accessibility label for the status item; kept separate from the optional
@@ -169,9 +219,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc
   private func performStatusItemClick() {
+    let eventType = NSApp.currentEvent?.type
     let modifierFlags = (NSApp.currentEvent?.modifierFlags ?? [])
       .union(NSEvent.modifierFlags)
       .intersection(.deviceIndependentFlagsMask)
+
+    if eventType == .rightMouseUp || modifierFlags.contains(.control) {
+      if popover.isPresented {
+        popover.close()
+      }
+      showStatusMenu()
+      return
+    }
 
     if modifierFlags.contains(.option) {
       Defaults[.ignoreEvents].toggle()
@@ -184,6 +243,46 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     popover.toggle(height: AppState.shared.popup.height)
+  }
+
+  private func showStatusMenu() {
+    if let pauseItem = statusMenu.items.first(where: { $0.action == #selector(togglePauseFromMenu) }) {
+      pauseItem.state = Defaults[.ignoreEvents] ? .on : .off
+    }
+    statusItem.menu = statusMenu
+    statusItem.button?.performClick(nil)
+    statusItem.menu = nil
+  }
+
+  func menuDidClose(_ menu: NSMenu) {
+    if menu === statusMenu {
+      statusItem.menu = nil
+    }
+  }
+
+  @objc
+  private func openSettingsFromMenu() {
+    AppState.shared.openPreferences()
+  }
+
+  @objc
+  private func togglePauseFromMenu() {
+    Defaults[.ignoreEvents].toggle()
+  }
+
+  @objc
+  private func clearHistoryFromMenu() {
+    AppState.shared.footer.triggerClear()
+  }
+
+  @objc
+  private func openAboutFromMenu() {
+    AppState.shared.openAbout()
+  }
+
+  @objc
+  private func quitFromMenu() {
+    AppState.shared.quit()
   }
 
   private func synchronizeMenuIconText() {

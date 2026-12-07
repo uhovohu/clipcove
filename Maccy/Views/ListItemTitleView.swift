@@ -7,11 +7,13 @@ struct ListItemTitleView<Title: View>: View {
   var body: some View {
     if let attributedTitle {
       Text(attributedTitle)
+        .font(.system(size: Popup.itemFontSize))
         .accessibilityIdentifier("copy-history-item")
         .lineLimit(1)
         .truncationMode(.middle)
     } else {
       title()
+        .font(.system(size: Popup.itemFontSize))
         .accessibilityIdentifier("copy-history-item")
         .lineLimit(1)
         .truncationMode(.middle)

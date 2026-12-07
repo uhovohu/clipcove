@@ -123,6 +123,9 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     if !appState.history.searchQuery.isEmpty {
       appState.history.searchQuery = ""
     }
+    if appState.history.selectedCategory != .all {
+      appState.history.selectedCategory = .all
+    }
     statusBarButton?.isHighlighted = false
     onClose()
 

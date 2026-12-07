@@ -30,3 +30,14 @@
 "history_item_image_accessibility_label_no_app" = "图像，%d×%d";
 "history_item_image_accessibility_generic" = "图像";
 "toolbar_remove_paste_stack_action" = "停止粘贴堆栈";
+"category_all" = "全部";
+"category_pinned" = "收藏";
+"category_text" = "文本";
+"category_image" = "图片";
+"category_file" = "文件";
+"category_link" = "链接";
+"status_menu_settings" = "设置…";
+"status_menu_pause" = "暂停记录";
+"status_menu_clear" = "清空历史记录…";
+"status_menu_about" = "关于 Nook";
+"status_menu_quit" = "退出 Nook";

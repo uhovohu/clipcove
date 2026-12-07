@@ -7,6 +7,47 @@ import Observation
 import Sauce
 import Settings
 import SwiftData
+import SwiftUI
+
+enum HistoryCategory: String, CaseIterable, Identifiable {
+  case all
+  case pinned
+  case text
+  case image
+  case file
+  case link
+
+  var id: Self { self }
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .all: return "category_all"
+    case .pinned: return "category_pinned"
+    case .text: return "category_text"
+    case .image: return "category_image"
+    case .file: return "category_file"
+    case .link: return "category_link"
+    }
+  }
+
+  func matches(_ decorator: HistoryItemDecorator) -> Bool {
+    let item = decorator.item
+    switch self {
+    case .all:
+      return true
+    case .pinned:
+      return decorator.isPinned
+    case .image:
+      return item.hasImageContent
+    case .file:
+      return !item.hasImageContent && !item.fileURLs.isEmpty
+    case .link:
+      return item.isLink
+    case .text:
+      return !item.hasImageContent && item.fileURLs.isEmpty && !item.isLink && item.hasTextContent
+    }
+  }
+}
 
 @Observable
 class History: ItemsContainer { // swiftlint:disable:this type_body_length
@@ -24,24 +65,41 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
   var pinnedItems: [HistoryItemDecorator] {
-    searchQuery.isEmpty ? allPinnedItems : filteredPinnedItems
+    isFiltered ? filteredPinnedItems : allPinnedItems
   }
   var unpinnedItems: [HistoryItemDecorator] {
-    searchQuery.isEmpty ? allUnpinnedItems : filteredUnpinnedItems
+    isFiltered ? filteredUnpinnedItems : allUnpinnedItems
   }
   var availablePins: [String] { pinManager.availablePins }
 
   var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
   var firstUnpinnedItem: HistoryItemDecorator? { unpinnedItems.first }
 
+  var selectedCategory: HistoryCategory = .all {
+    didSet {
+      guard selectedCategory != oldValue else { return }
+      updateFilteredItems()
+      if selectedCategory == .all && searchQuery.isEmpty {
+        AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+      } else {
+        AppState.shared.navigator.highlightFirst()
+      }
+      AppState.shared.popup.needsResize = true
+    }
+  }
+
+  private var isFiltered: Bool {
+    !searchQuery.isEmpty || selectedCategory != .all
+  }
+
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
       guard searchQuery != previousSearchQuery else { return }
       throttler.throttle { [self] in
-        updateSearchResults()
+        updateFilteredItems()
 
-        if searchQuery.isEmpty {
-          AppState.shared.navigator.select(item: firstUnpinnedItem)
+        if searchQuery.isEmpty && selectedCategory == .all {
+          AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
         } else {
           AppState.shared.navigator.highlightFirst()
         }
@@ -129,8 +187,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
     pinManager.load(from: decorators)
     allUnpinnedItems = decorators.filter(\.isUnpinned)
-    filteredPinnedItems = allPinnedItems
-    filteredUnpinnedItems = allUnpinnedItems
+    if isFiltered {
+      updateFilteredItems()
+    } else {
+      filteredPinnedItems = allPinnedItems
+      filteredUnpinnedItems = allUnpinnedItems
+    }
 
     limitHistorySize(to: Defaults[.size])
 
@@ -212,10 +274,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       insertUnpinned(itemDecorator)
     }
 
-    if searchQuery.isEmpty {
+    if !isFiltered {
       updateUnpinnedShortcuts()
     } else {
-      updateSearchResults()
+      updateFilteredItems()
     }
     AppState.shared.popup.needsResize = true
     return itemDecorator
@@ -481,7 +543,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     searchQuery = ""
-    updateUnpinnedShortcuts()
+    if isFiltered {
+      updateFilteredItems()
+    } else {
+      updateUnpinnedShortcuts()
+    }
     if item.isUnpinned {
       AppState.shared.navigator.scrollTarget = item.id
     }
@@ -522,12 +588,27 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     return nil
   }
 
-  private func updateSearchResults() {
+  private func updateFilteredItems() {
+    let pinnedPool: [HistoryItemDecorator]
+    let unpinnedPool: [HistoryItemDecorator]
+
+    switch selectedCategory {
+    case .all:
+      pinnedPool = allPinnedItems
+      unpinnedPool = allUnpinnedItems
+    case .pinned:
+      pinnedPool = allPinnedItems
+      unpinnedPool = []
+    case .text, .image, .file, .link:
+      pinnedPool = allPinnedItems.filter { selectedCategory.matches($0) }
+      unpinnedPool = allUnpinnedItems.filter { selectedCategory.matches($0) }
+    }
+
     filteredPinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: allPinnedItems)
+      from: search.search(string: searchQuery, within: pinnedPool)
     )
     filteredUnpinnedItems = filteredItems(
-      from: search.search(string: searchQuery, within: allUnpinnedItems)
+      from: search.search(string: searchQuery, within: unpinnedPool)
     )
 
     updateUnpinnedShortcuts()

@@ -174,6 +174,34 @@ class HistoryItem {
     return NSAttributedString(html: data, documentAttributes: nil)
   }
 
+  var hasImageContent: Bool {
+    contentData(Self.imageTypes) != nil || universalClipboardImage
+  }
+
+  var hasTextContent: Bool {
+    contentData([.string, .rtf, .html]) != nil
+  }
+
+  var isLink: Bool {
+    guard !hasImageContent, fileURLs.isEmpty else {
+      return false
+    }
+
+    let raw = (text ?? previewableText).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !raw.isEmpty, raw.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+      return false
+    }
+
+    guard let url = URL(string: raw),
+          let scheme = url.scheme?.lowercased(),
+          scheme == "http" || scheme == "https",
+          let host = url.host(), !host.isEmpty else {
+      return false
+    }
+
+    return host.contains(".") || host.lowercased() == "localhost"
+  }
+
   var imageData: Data? {
     var data: Data?
     data = contentData(Self.imageTypes)

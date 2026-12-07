@@ -1,5 +1,74 @@
+import AppKit
 import Defaults
 import SwiftUI
+
+private final class OverlayScrollerHelperView: NSView {
+  private weak var observedScrollView: NSScrollView?
+  private var styleObservation: NSKeyValueObservation?
+  private var preferenceObserver: NSObjectProtocol?
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    attachIfNeeded()
+  }
+
+  func attachIfNeeded() {
+    guard let scrollView = enclosingScrollView else { return }
+
+    if observedScrollView !== scrollView {
+      styleObservation?.invalidate()
+      observedScrollView = scrollView
+      styleObservation = scrollView.observe(\.scrollerStyle, options: [.new]) { scrollView, _ in
+        MainActor.assumeIsolated {
+          if scrollView.scrollerStyle != .overlay {
+            scrollView.scrollerStyle = .overlay
+          }
+        }
+      }
+    }
+
+    if preferenceObserver == nil {
+      preferenceObserver = NotificationCenter.default.addObserver(
+        forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated {
+            guard let self, let scrollView = self.observedScrollView ?? self.enclosingScrollView else { return }
+            self.enforceOverlay(on: scrollView)
+          }
+        }
+      }
+    }
+
+    enforceOverlay(on: scrollView)
+  }
+
+  private func enforceOverlay(on scrollView: NSScrollView) {
+    if scrollView.scrollerStyle != .overlay {
+      scrollView.scrollerStyle = .overlay
+    }
+    scrollView.autohidesScrollers = true
+  }
+
+  isolated deinit {
+    styleObservation?.invalidate()
+    if let preferenceObserver {
+      NotificationCenter.default.removeObserver(preferenceObserver)
+    }
+  }
+}
+
+private struct OverlayScrollViewConfigurator: NSViewRepresentable {
+  func makeNSView(context: Context) -> OverlayScrollerHelperView {
+    OverlayScrollerHelperView()
+  }
+
+  func updateNSView(_ nsView: OverlayScrollerHelperView, context: Context) {
+    nsView.attachIfNeeded()
+  }
+}
 
 struct HistoryListView: View {
   @Binding var searchQuery: String
@@ -19,12 +88,15 @@ struct HistoryListView: View {
   private var unpinnedItems: [HistoryItemDecorator] {
     appState.history.unpinnedItems
   }
-  private var showPinsSeparator: Bool {
-    pinsVisible && !unpinnedItems.isEmpty
+  private var showPinnedSeparately: Bool {
+    appState.history.selectedCategory == .all
+  }
+  private var scrollItems: [HistoryItemDecorator] {
+    showPinnedSeparately ? unpinnedItems : Array(appState.history.items)
   }
 
   private var pinsVisible: Bool {
-    return !pinnedItems.isEmpty
+    showPinnedSeparately && !pinnedItems.isEmpty
   }
 
   private var pasteStackVisible: Bool {
@@ -36,13 +108,13 @@ struct HistoryListView: View {
   }
 
   private var topPadding: CGFloat {
-    return Popup.verticalSeparatorPadding
+    return Popup.verticalPadding
   }
 
   private var bottomPadding: CGFloat {
     return showFooter
       ? Popup.verticalSeparatorPadding
-      : (Popup.verticalSeparatorPadding - 1)
+      : Popup.verticalPadding
   }
 
   private func topSeparator() -> some View {
@@ -68,7 +140,7 @@ struct HistoryListView: View {
   var body: some View {
     let topPinsVisible = pinTo == .top && pinsVisible
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
-    let historyEmpty = unpinnedItems.isEmpty
+    let historyEmpty = scrollItems.isEmpty
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
@@ -78,6 +150,7 @@ struct HistoryListView: View {
       if let stack = appState.history.pasteStack,
          !stack.items.isEmpty {
         PasteStackView(stack: stack)
+          .padding(.horizontal, Popup.horizontalPadding)
 
         if topPinsVisible {
           separator()
@@ -86,6 +159,7 @@ struct HistoryListView: View {
 
       if topPinsVisible {
         PinsView(items: pinnedItems)
+          .padding(.horizontal, Popup.horizontalPadding)
       }
 
       if topSeparatorVisible {
@@ -100,11 +174,13 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
+        MultipleSelectionListView(items: scrollItems) { previous, item, next, index in
           HistoryItemView(item: item, previous: previous, next: next, index: index)
         }
+        .padding(.horizontal, Popup.horizontalPadding)
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
+        .background(OverlayScrollViewConfigurator())
         .task(id: appState.navigator.scrollTarget) {
           guard appState.navigator.scrollTarget != nil else { return }
 
@@ -145,7 +221,6 @@ struct HistoryListView: View {
           }
         }
       }
-      .contentMargins(.leading, 10, for: .scrollIndicators)
       .contentMargins(.top, scrollTopPadding, for: .scrollIndicators)
       .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
     }
@@ -158,6 +233,7 @@ struct HistoryListView: View {
 
       if bottomPinsVisible {
         PinsView(items: pinnedItems)
+          .padding(.horizontal, Popup.horizontalPadding)
       }
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)
