@@ -10,6 +10,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   private var previousApplication: NSRunningApplication?
   private var isClosingProgrammatically = false
   private var closedByStatusButtonAt: CFTimeInterval = 0
+  private var outsideClickMonitor: Any?
 
   var isPresented: Bool {
     popover.isShown
@@ -106,11 +107,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     popover.show(relativeTo: statusBarButton.bounds, of: statusBarButton, preferredEdge: .minY)
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKey()
-
-    DispatchQueue.main.async { [weak self] in
-      guard let self, self.isPresented else { return }
-      self.statusBarButton?.isHighlighted = true
-    }
+    startOutsideClickMonitor()
   }
 
   func updateSize(_ size: NSSize) {
@@ -179,7 +176,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     if !appState.history.filter.isEmpty {
       appState.history.filter = HistoryFilter()
     }
-    statusBarButton?.isHighlighted = false
+    stopOutsideClickMonitor()
     onClose()
 
     if !isClosingProgrammatically {
@@ -208,6 +205,31 @@ class PopupPopover: NSObject, NSPopoverDelegate {
 
     if !hasOtherVisibleWindows {
       NSApp.hide(nil)
+    }
+  }
+
+  // Clicks that go to other apps (e.g. another menu bar item that does not
+  // activate its app) never reach the transient popover, so watch for them.
+  private func startOutsideClickMonitor() {
+    stopOutsideClickMonitor()
+    outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self, self.isPresented,
+              NSApp.alertWindow == nil,
+              !AppState.shared.suppressPopupAutoClose else { return }
+        // Focus already went to whatever was clicked.
+        self.previousApplication = nil
+        self.close(restoringFocus: false)
+      }
+    }
+  }
+
+  private func stopOutsideClickMonitor() {
+    if let outsideClickMonitor {
+      NSEvent.removeMonitor(outsideClickMonitor)
+      self.outsideClickMonitor = nil
     }
   }
 
