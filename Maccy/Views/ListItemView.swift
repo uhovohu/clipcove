@@ -76,7 +76,8 @@ private struct MultiSelectBadge: View {
         Circle()
           .strokeBorder(Color.secondary, lineWidth: 1)
         Text("\(order)")
-          .font(.system(size: order >= 10 ? 6 : 7, weight: .semibold).monospacedDigit())
+          .font(.system(size: order >= 10 ? 6.5 : 8, weight: .semibold).monospacedDigit())
+          .tracking(order >= 10 ? -0.4 : 0)
           .foregroundStyle(.secondary)
           .minimumScaleFactor(0.5)
           .lineLimit(1)
@@ -85,7 +86,7 @@ private struct MultiSelectBadge: View {
           .strokeBorder(Color.secondary, lineWidth: 1)
       }
     }
-    .frame(width: 10, height: 10)
+    .frame(width: 13, height: 13)
     .accessibilityHidden(true)
   }
 }
