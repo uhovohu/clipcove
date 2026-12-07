@@ -1,6 +1,8 @@
 import SwiftUI
 
 enum AsyncViewState<T> {
+  // Nothing shown yet; becomes .loading only if the first load is slow.
+  case pending
   case loading
   case failed
   case loaded(T)
@@ -12,7 +14,7 @@ struct AsyncView<Value, Content: View, Placeholder: View>: View {
   @ViewBuilder var content: (Value) -> Content
   @ViewBuilder var placeholder: () -> Placeholder
 
-  @State private var viewState = AsyncViewState<Value>.loading
+  @State private var viewState = AsyncViewState<Value>.pending
 
   init(
     id: AnyHashable? = nil,
@@ -29,16 +31,27 @@ struct AsyncView<Value, Content: View, Placeholder: View>: View {
   var body: some View {
     Group {
       switch viewState {
+      case .pending:
+        Color.clear
       case .loading, .failed:
         placeholder()
       case .loaded(let value):
         content(value)
       }
     }
-    .id(id)
+    // Switching to another value keeps showing the previous result until the
+    // new one is ready; the placeholder only appears if loading takes longer
+    // than 150 ms. Resetting to the placeholder right away made the preview
+    // image flash on every selection change.
     .task(id: id) {
+      let showPlaceholder = Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(150))
+        if !Task.isCancelled {
+          viewState = .loading
+        }
+      }
+      defer { showPlaceholder.cancel() }
       do {
-        viewState = .loading
         let result = try await operation()
         try Task.checkCancellation()
         viewState = .loaded(result)
