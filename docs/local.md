@@ -1,10 +1,10 @@
 # Clipcove 本地维护说明
 
-Clipcove（剪贴湾）是 [Maccy](https://github.com/p0deje/Maccy) 的私有副本，自己编译自用，不发布。沿用 MIT 许可证，关于窗口保留原作者署名。
+Clipcove（剪贴湾）基于 [Maccy](https://github.com/p0deje/Maccy) 2.8.0 独立维护。沿用 MIT 许可证，关于窗口保留原作者署名。
 
 ## 仓库
 
-- `origin`：`uhovohu/clipcove`（私有）
+- `origin`：`uhovohu/clipcove`（公开）
 - `upstream`：`p0deje/Maccy`
 - `main` 基于 Maccy 2.8.0 标签
 
