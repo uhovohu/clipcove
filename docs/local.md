@@ -4,7 +4,7 @@ Clipcove（剪贴湾）是 [Maccy](https://github.com/p0deje/Maccy) 的私有副
 
 ## 仓库
 
-- `origin`：`uhovohu/nook`（私有）
+- `origin`：`uhovohu/clipcove`（私有）
 - `upstream`：`p0deje/Maccy`
 - `main` 基于 Maccy 2.8.0 标签
 
