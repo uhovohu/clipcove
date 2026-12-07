@@ -1,170 +1,80 @@
-> [!WARNING]
-> **Beware of fake websites impersonating Maccy.** Malicious sites (such as `maccyapp.net` and `maccyapp.com`) distribute malware disguised as Maccy. [**maccy.app**](https://maccy.app) is the **only** official website.
+# Nook
 
-<img width="128px" src="https://maccy.app/img/maccy/Logo.png" alt="Logo" />
+[中文说明](README.zh-CN.md)
 
-# [Maccy](https://maccy.app)
+Nook is a lightweight clipboard history manager for macOS. It lives in the menu bar, opens as a native popover under its icon, and keeps everything on your Mac.
 
-[![Downloads](https://img.shields.io/github/downloads/p0deje/Maccy/total.svg)](https://github.com/p0deje/Maccy/releases/latest)
-[![Build Status](https://img.shields.io/bitrise/716921b669780314/master?token=3pMiCb5dpFzlO-7jTYtO3Q)](https://app.bitrise.io/app/716921b669780314)
-
-Maccy is a lightweight clipboard manager for macOS. It keeps the history of what you copy
-and lets you quickly navigate, search, and use previous clipboard contents.
-
-Maccy works on macOS Sonoma 14 or higher.
-
-<!-- vim-markdown-toc GFM -->
-
-* [Features](#features)
-* [Install](#install)
-* [Usage](#usage)
-* [Advanced](#advanced)
-  * [Ignore Copied Items](#ignore-copied-items)
-  * [Ignore Custom Copy Types](#ignore-custom-copy-types)
-  * [Speed up Clipboard Check Interval](#speed-up-clipboard-check-interval)
-* [FAQ](#faq)
-  * [Why doesn't it paste when I select an item in history?](#why-doesnt-it-paste-when-i-select-an-item-in-history)
-  * [When assigning a hotkey to open Maccy, it says that this hotkey is already used in some system setting.](#when-assigning-a-hotkey-to-open-maccy-it-says-that-this-hotkey-is-already-used-in-some-system-setting)
-  * [How to restore hidden footer?](#how-to-restore-hidden-footer)
-  * [How to ignore copies from Universal Clipboard?](#how-to-ignore-copies-from-universal-clipboard)
-  * [My keyboard shortcut stopped working in password fields. How do I fix this?](#my-keyboard-shortcut-stopped-working-in-password-fields-how-do-i-fix-this)
-* [Translations](#translations)
-* [Motivation](#motivation)
-* [License](#license)
-
-<!-- vim-markdown-toc -->
+Nook is an independent project based on [Maccy](https://github.com/p0deje/Maccy) 2.8.0 by Alex Rodionov, used under the MIT License.
 
 ## Features
 
-* Lightweight and fast
-* Keyboard-first
-* Secure and private
-* Native UI
-* Open source and free
-
-## Install
-
-Download the latest version from the [releases](https://github.com/p0deje/Maccy/releases/latest) page, or use [Homebrew](https://brew.sh/):
-
-```sh
-brew install maccy
-```
+- **Menu bar popover** – click the icon or press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd>. Click the icon again, press <kbd>Esc</kbd>, or click anywhere else to close it.
+- **Search as you type** – exact, fuzzy, regular expression, or mixed matching.
+- **Categories** – All, Pinned, Text, Image, File, Link and more; choose which ones appear in Settings, or hide the bar.
+- **Filter panel** – narrow the list by type, source app, and date (today, yesterday, this week, this month, or a custom range).
+- **Preview bubble** – a second bubble beside the popup shows the full text or image of the selected item, with buttons to copy text recognized in an image, edit, pin, and delete. Toggle it with the preview button or <kbd>⌃</kbd><kbd>Space</kbd>.
+- **Multi-select merge copy** – click the checkbox button, tick items in the order you want, then click it again: the texts are joined line by line and copied.
+- **Pins** – <kbd>⌥</kbd><kbd>P</kbd> keeps an item at the top.
+- **No item limit** – history is kept until you clean it up. Settings › Storage shows how much space it uses. Copied files and apps are stored as a path only, never their contents.
+- **Clean up** – right-click the icon › Clean Up › a custom date range or all history. Pinned items are kept unless you choose otherwise.
+- **Pause recording** – from the right-click menu, or <kbd>⌥</kbd>-click the icon. <kbd>⌥</kbd><kbd>⇧</kbd>-click ignores only the next copy.
+- **Fast and light** – the list loads a small index and pages rows in as you scroll; search runs off the main thread.
+- **English and Simplified Chinese.**
 
 ## Usage
 
-1. <kbd>SHIFT (⇧)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>C</kbd> to popup Maccy or click on its icon in the menu bar.
-2. Type what you want to find.
-3. To select the history item you wish to copy, press <kbd>ENTER</kbd>, or click the item, or use <kbd>COMMAND (⌘)</kbd> + `n` shortcut.
-4. To choose the history item and paste, press <kbd>OPTION (⌥)</kbd> + <kbd>ENTER</kbd>, or <kbd>OPTION (⌥)</kbd> + <kbd>CLICK</kbd> the item, or use <kbd>OPTION (⌥)</kbd> + `n` shortcut.
-5. To choose the history item and paste without formatting, press <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> + <kbd>ENTER</kbd>, or <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> + <kbd>CLICK</kbd> the item, or use <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> + `n` shortcut.
-6. To delete the history item, press <kbd>OPTION (⌥)</kbd> + <kbd>DELETE (⌫)</kbd>.
-7. To see the full text of the history item, wait a couple of seconds for tooltip.
-8. To pin the history item so that it remains on top of the list, press <kbd>OPTION (⌥)</kbd> + <kbd>P</kbd>. The item will be moved to the top with a random but permanent keyboard shortcut. To unpin it, press <kbd>OPTION (⌥)</kbd> + <kbd>P</kbd> again.
-9. To clear all unpinned items, select _Clear_ in the menu, or press <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>. To clear all items including pinned, select _Clear_ in the menu with  <kbd>OPTION (⌥)</kbd> pressed, or press <kbd>SHIFT (⇧)</kbd> + <kbd>OPTION (⌥)</kbd> + <kbd>COMMAND (⌘)</kbd> + <kbd>DELETE (⌫)</kbd>.
-10. To disable Maccy and ignore new copies, click on the menu icon with <kbd>OPTION (⌥)</kbd> pressed.
-11. To ignore only the next copy, click on the menu icon with <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> pressed.
-12. To customize the behavior, check "Preferences…" window, or press <kbd>COMMAND (⌘)</kbd> + <kbd>,</kbd>.
+| Action | Keys |
+|---|---|
+| Open or close | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>C</kbd>, or click the menu bar icon |
+| Move the selection | <kbd>↑</kbd> <kbd>↓</kbd> |
+| Copy the selected item | <kbd>Return</kbd> or click |
+| Copy and paste into the previous app | <kbd>⌥</kbd><kbd>Return</kbd> or <kbd>⌥</kbd>-click |
+| Paste without formatting | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Return</kbd> |
+| Pin or unpin | <kbd>⌥</kbd><kbd>P</kbd> |
+| Delete the item | <kbd>⌥</kbd><kbd>⌫</kbd> |
+| Toggle the preview | <kbd>⌃</kbd><kbd>Space</kbd> |
+| Clear unpinned / all items | <kbd>⌥</kbd><kbd>⌘</kbd><kbd>⌫</kbd> / <kbd>⇧</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>⌫</kbd> |
+| Settings | <kbd>⌘</kbd><kbd>,</kbd> or right-click the icon |
+
+To paste automatically every time you pick an item, turn on "Paste automatically" in Settings.
+
+## Requirements
+
+- macOS 14 Sonoma or later
+- Accessibility permission (System Settings › Privacy & Security › Accessibility) – only needed for pasting into other apps. Nook pastes only when the app you came from is back in front and the clipboard still holds the item you picked.
+
+## Building from source
+
+1. Open `Nook.xcodeproj` in Xcode 26 or later.
+2. Select the `Nook` scheme and build.
+
+From the command line:
+
+```sh
+xcodebuild -project Nook.xcodeproj -scheme Nook -configuration Release build
+```
 
 ## Advanced
 
-### Ignore Copied Items
-
-You can tell Maccy to ignore all copied items:
+Pause and resume recording from a script:
 
 ```sh
-defaults write org.p0deje.Maccy ignoreEvents true # default is false
+defaults write com.uhovohu.Nook ignoreEvents true   # pause
+defaults write com.uhovohu.Nook ignoreEvents false  # resume
 ```
 
-This is useful if you have some workflow for copying sensitive data. You can set `ignoreEvents` to true, copy the data and set `ignoreEvents` back to false.
-
-You can also click the menu icon with <kbd>OPTION (⌥)</kbd> pressed. To ignore only the next copy, click with <kbd>OPTION (⌥)</kbd> + <kbd>SHIFT (⇧)</kbd> pressed.
-
-### Ignore Custom Copy Types
-
-By default Maccy will ignore certain copy types that are considered to be confidential
-or temporary. The default list always include the following types:
-
-* `org.nspasteboard.TransientType`
-* `org.nspasteboard.ConcealedType`
-* `org.nspasteboard.AutoGeneratedType`
-
-Also, default configuration includes the following types but they can be removed
-or overwritten:
-
-* `com.agilebits.onepassword`
-* `com.typeit4me.clipping`
-* `de.petermaurer.TransientPasteboardType`
-* `Pasteboard generator type`
-* `net.antelle.keeweb`
-
-You can add additional custom types using settings.
-To find what custom types are used by an application, you can use
-free application [Pasteboard-Viewer](https://github.com/sindresorhus/Pasteboard-Viewer).
-Simply download the application, open it, copy something from the application you
-want to ignore and look for any custom types in the left sidebar. [Here is an example
-of using this approach to ignore Adobe InDesign](https://github.com/p0deje/Maccy/issues/125).
-
-### Speed up Clipboard Check Interval
-
-By default, Maccy checks clipboard every 500 ms, which should be enough for most users. If you want
-to speed it up, you can change it with `defaults`:
+Change how often the clipboard is checked (seconds, default 0.5):
 
 ```sh
-defaults write org.p0deje.Maccy clipboardCheckInterval 0.1 # 100 ms
+defaults write com.uhovohu.Nook clipboardCheckInterval 0.1
 ```
 
-## FAQ
+To skip copies from other devices via Universal Clipboard, add `com.apple.is-remote-clipboard` in Settings › Ignore › Pasteboard Types.
 
-### Why doesn't it paste when I select an item in history?
+## Privacy
 
-1. Make sure you have "Paste automatically" enabled in Preferences.
-2. Make sure "Maccy" is added to System Settings -> Privacy & Security -> Accessibility.
-
-### When assigning a hotkey to open Maccy, it says that this hotkey is already used in some system setting.
-
-1. Open System settings -> Keyboard -> Keyboard Shortcuts.
-2. Find where that hotkey is used. For example, "Convert text to simplified Chinese" is under Services -> Text.
-3. Disable that hotkey or remove assigned combination ([screenshot](https://github.com/p0deje/Maccy/assets/576152/446719e6-c3e5-4eb0-95fb-5a811066487f)).
-4. Restart Maccy.
-5. Assign hotkey in Maccy settings.
-
-### How to restore hidden footer?
-
-1. Open Maccy window.
-2. Press <kbd>COMMAND (⌘)</kbd> + <kbd>,</kbd> to open preferences.
-3. Enable footer in Appearance section.
-
-If for some reason it doesn't work, run the following command in Terminal.app:
-
-```sh
-defaults write org.p0deje.Maccy showFooter 1
-```
-
-### How to ignore copies from [Universal Clipboard](https://support.apple.com/en-us/102430)?
-
-1. Open Preferences -> Ignore -> Pasteboard Types.
-2. Add `com.apple.is-remote-clipboard`.
-
-### My keyboard shortcut stopped working in password fields. How do I fix this?
-
-If your shortcut produces a character (like `Option+C` → "ç"), macOS security may block it in password fields. Use [Karabiner-Elements](https://karabiner-elements.pqrs.org/) to remap your shortcut to a different combination like `Cmd+Shift+C`. [See detailed solution](docs/keyboard-shortcut-password-fields.md).
-
-## Translations
-
-The translations are hosted in [Weblate](https://hosted.weblate.org/engage/maccy/).
-You can use it to suggest changes in translations and localize the application to a new language.
-
-[![Translation status](https://hosted.weblate.org/widget/maccy/multi-auto.svg)](https://hosted.weblate.org/engage/maccy/)
-
-## Motivation
-
-There are dozens of similar applications out there, so why build another?
-Over the past years since I moved from Linux to macOS, I struggled to find
-a clipboard manager that is as free and simple as [Parcellite](http://parcellite.sourceforge.net),
-but I couldn't. So I've decided to build one.
-
-Also, I wanted to learn Swift and get acquainted with macOS application development.
+Everything stays on your Mac. Nook makes no network requests and does not check for updates. Notifications, if enabled, say only "Copied" and never show what you copied.
 
 ## License
 
-[MIT](./LICENSE)
+MIT. See [LICENSE](LICENSE). The original Maccy copyright notice is kept in the license file and in the About window.
