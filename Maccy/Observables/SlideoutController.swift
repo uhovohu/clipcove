@@ -218,7 +218,7 @@ private final class PreviewPopoverController: NSObject, NSPopoverDelegate {
       SlideoutContentView()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .environment(AppState.shared)
-        .environment(ModifierFlags())
+        .environment(AppState.shared.modifierFlags)
     )
 
     let popover = NSPopover()

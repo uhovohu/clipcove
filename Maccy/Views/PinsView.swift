@@ -11,7 +11,7 @@ struct PinsView: View {
   var items: [HistoryItemDecorator]
 
   private var isDragAndDropEnabled: Bool {
-    appState.history.searchQuery.isEmpty
+    appState.history.canReorderPins
   }
 
   var body: some View {

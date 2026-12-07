@@ -7,7 +7,7 @@ class PopupPopover: NSObject, NSPopoverDelegate {
   private weak var statusBarButton: NSStatusBarButton?
   private let onClose: () -> Void
 
-  private var previousApplication: NSRunningApplication?
+  private(set) var previousApplication: NSRunningApplication?
   private var isClosingProgrammatically = false
   private var closedByStatusButtonAt: CFTimeInterval = 0
   private var outsideClickMonitor: Any?
@@ -190,6 +190,8 @@ class PopupPopover: NSObject, NSPopoverDelegate {
     appState.navigator.isDragAndDropInProgress = false
     if !appState.history.searchQuery.isEmpty {
       appState.history.searchQuery = ""
+    } else {
+      appState.history.cancelPendingSearch()
     }
     if appState.history.selectedCategory != .all {
       appState.history.selectedCategory = .all

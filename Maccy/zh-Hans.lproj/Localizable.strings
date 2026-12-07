@@ -44,3 +44,4 @@
 "filter_date_end" = "结束";
 "multi_select_tooltip" = "多选";
 "multi_select_copy_tooltip" = "合并复制";
+"notification_copied" = "已复制";

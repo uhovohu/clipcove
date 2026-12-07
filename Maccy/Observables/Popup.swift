@@ -140,15 +140,17 @@ class Popup {
     guard eventsMonitor == nil else { return }
 
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.flagsChanged, .keyDown],
-      handler: handleEvent
-    )
+      matching: [.flagsChanged, .keyDown]
+    ) { [weak self] event in
+      self?.handleEvent(event) ?? event
+    }
   }
 
   func deinitEventsMonitor() {
     guard let eventsMonitor else { return }
 
     NSEvent.removeMonitor(eventsMonitor)
+    self.eventsMonitor = nil
   }
 
   func open(height: CGFloat) {

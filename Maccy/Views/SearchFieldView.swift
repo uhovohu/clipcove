@@ -99,6 +99,9 @@ private struct SearchTextFieldRepresentable: NSViewRepresentable {
         if textView.hasMarkedText() {
           return false
         }
+        if let textField = control as? NSTextField, parent.query != textField.stringValue {
+          parent.query = textField.stringValue
+        }
         parent.appState.select(flags: .currentModifierFlags)
         return true
       }

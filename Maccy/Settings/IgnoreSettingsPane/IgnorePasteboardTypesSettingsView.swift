@@ -1,29 +1,59 @@
 import Defaults
 import SwiftUI
 
+private struct IgnorePasteboardTypeRow: View {
+  let value: String
+  let focus: FocusState<String.ID?>.Binding
+  let onCommit: (String, String) -> Void
+
+  @State private var draft: String
+
+  init(
+    value: String,
+    focus: FocusState<String.ID?>.Binding,
+    onCommit: @escaping (String, String) -> Void
+  ) {
+    self.value = value
+    self.focus = focus
+    self.onCommit = onCommit
+    self._draft = State(initialValue: value)
+  }
+
+  var body: some View {
+    TextField("", text: $draft)
+      .onSubmit {
+        commit()
+      }
+      .focused(focus, equals: value)
+      .onChange(of: value) { _, newValue in
+        draft = newValue
+      }
+  }
+
+  private func commit() {
+    guard draft != value else { return }
+    guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      draft = value
+      return
+    }
+    onCommit(value, draft)
+  }
+}
+
 struct IgnorePasteboardTypesSettingsView: View {
   @Default(.ignoredPasteboardTypes) private var ignoredPasteboardTypes
 
   @FocusState private var focus: String.ID?
-  @State private var edit = ""
-  @State private var selection = ""
+  @State private var selection: String?
 
   var body: some View {
     VStack(alignment: .leading) {
       List(selection: $selection) {
         ForEach(ignoredPasteboardTypes.sorted()) { type in
-          TextField("", text: Binding(
-            get: { type },
-            set: {
-              guard !$0.isEmpty, type != $0 else { return }
-              edit = $0
-            })
-          )
-          .onSubmit {
-            remove(type)
-            ignoredPasteboardTypes.insert(edit)
+          IgnorePasteboardTypeRow(value: type, focus: $focus) { oldValue, newValue in
+            replace(oldValue, with: newValue)
           }
-          .focused($focus, equals: type)
+          .tag(type)
         }
       }
       .onDeleteCommand {
@@ -33,8 +63,10 @@ struct IgnorePasteboardTypesSettingsView: View {
       HStack {
         ControlGroup {
           Button("", systemImage: "plus") {
-            ignoredPasteboardTypes.insert("xxx.yyy.zzz")
-            focus = "xxx.yyy.zzz"
+            let defaultType = "xxx.yyy.zzz"
+            ignoredPasteboardTypes.insert(defaultType)
+            selection = defaultType
+            focus = defaultType
           }
           Button("", systemImage: "minus") {
             remove(selection)
@@ -59,10 +91,26 @@ struct IgnorePasteboardTypesSettingsView: View {
     .padding()
   }
 
+  private func replace(_ oldValue: String, with newValue: String) {
+    var updated = ignoredPasteboardTypes
+    updated.remove(oldValue)
+    updated.insert(newValue)
+    ignoredPasteboardTypes = updated
+    if selection == oldValue {
+      selection = newValue
+    }
+    if focus == oldValue {
+      focus = newValue
+    }
+  }
+
   private func remove(_ type: String?) {
     guard let type else { return }
 
     ignoredPasteboardTypes.remove(type)
+    if selection == type {
+      selection = nil
+    }
   }
 }
 

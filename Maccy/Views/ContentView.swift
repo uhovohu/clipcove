@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ContentView: View {
   @State private var appState = AppState.shared
-  @State private var modifierFlags = ModifierFlags()
 
   var body: some View {
     KeyHandlingView {
@@ -30,7 +29,7 @@ struct ContentView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .environment(appState)
-    .environment(modifierFlags)
+    .environment(appState.modifierFlags)
     .environment(\.scenePhase, appState.popup.isPresented ? .active : .background)
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
       if !isEditingItem {

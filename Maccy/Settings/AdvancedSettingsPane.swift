@@ -2,9 +2,21 @@ import SwiftUI
 import Defaults
 
 struct AdvancedSettingsPane: View {
+  @Default(.ignoreEvents) private var ignoreEvents
+  @Default(.ignoreOnlyNextEvent) private var ignoreOnlyNextEvent
+
+  private var isPausedBinding: Binding<Bool> {
+    Binding(
+      get: { ignoreEvents || ignoreOnlyNextEvent },
+      set: { isPaused in
+        Clipboard.RecordingState.set(isPaused ? .paused : .recording)
+      }
+    )
+  }
+
   var body: some View {
     VStack(alignment: .leading) {
-      Defaults.Toggle(key: .ignoreEvents) {
+      Toggle(isOn: isPausedBinding) {
         Text("TurnOff", tableName: "AdvancedSettings")
       }
       Text("TurnOffDescription", tableName: "AdvancedSettings")

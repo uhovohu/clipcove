@@ -21,6 +21,7 @@ class AppState: Sendable {
   var history: History
   var navigator: NavigationManager
   var preview: SlideoutController
+  var modifierFlags: ModifierFlags
 
   var isEditingItem: Bool = false
   var isFilterPopoverOpen: Bool = false
@@ -42,11 +43,14 @@ class AppState: Sendable {
     popup = Popup()
     navigator = NavigationManager(history: history)
     preview = SlideoutController()
+    modifierFlags = ModifierFlags()
   }
 
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
     guard !isMultiSelecting else { return }
+
+    history.flushSearchIfNeeded()
 
     if let selectedItem = navigator.leadHistoryItem {
       history.select(selectedItem, flags: modifierFlags)
@@ -149,8 +153,9 @@ class AppState: Sendable {
     let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
     withTransaction(Transaction()) {
-      history.delete(leadItem)
-      navigator.select(item: nextUnselectedItem)
+      if history.delete(leadItem) {
+        navigator.select(item: nextUnselectedItem)
+      }
     }
   }
 

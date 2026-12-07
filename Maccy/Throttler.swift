@@ -28,8 +28,13 @@ class Throttler {
     // => execute the workItem immediately
     // else
     // => delay the workItem execution by the minimum delay time
-    let delay = previousRun.timeIntervalSinceNow > minimumDelay ? 0 : minimumDelay
-    queue.asyncAfter(deadline: .now() + Double(delay), execute: workItem)
+    let elapsed = Date().timeIntervalSince(previousRun)
+    let delay = elapsed > minimumDelay ? 0 : minimumDelay
+    if delay == 0 {
+      queue.async(execute: workItem)
+    } else {
+      queue.asyncAfter(deadline: .now() + Double(delay), execute: workItem)
+    }
   }
 
   func cancel() {

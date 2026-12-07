@@ -82,7 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private var isStatusItemDisabled: Bool {
-    Defaults[.ignoreEvents] || Defaults[.enabledPasteboardTypes].isEmpty
+    Clipboard.RecordingState.current != .recording || Defaults[.enabledPasteboardTypes].isEmpty
   }
 
   func applicationWillFinishLaunching(_ notification: Notification) {
@@ -90,8 +90,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     AppState.shared.appDelegate = self
 
     Clipboard.shared.onNewCopy { [weak self] item in
+      let isFromMaccy = item.fromMaccy
       History.shared.add(item)
-      if !item.fromMaccy {
+      if !isFromMaccy {
         self?.statusItemAnimator.trigger(
           on: self?.statusItem.button,
           baseImage: Defaults[.menuIcon].image
@@ -116,6 +117,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     Task {
       for await _ in Defaults.updates(.ignoreEvents) {
+        statusItem.button?.appearsDisabled = isStatusItemDisabled
+        updateStatusItemAccessibilityLabel()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.ignoreOnlyNextEvent) {
         statusItem.button?.appearsDisabled = isStatusItemDisabled
         updateStatusItemAccessibilityLabel()
       }
@@ -179,10 +187,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     if modifierFlags.contains(.option) {
-      Defaults[.ignoreEvents].toggle()
-
       if modifierFlags.contains(.shift) {
-        Defaults[.ignoreOnlyNextEvent] = Defaults[.ignoreEvents]
+        Clipboard.RecordingState.toggleIgnoreNextEvent()
+      } else {
+        Clipboard.RecordingState.togglePause()
       }
 
       return
@@ -193,7 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   private func showStatusMenu() {
     if let pauseItem = statusMenu.items.first(where: { $0.action == #selector(togglePauseFromMenu) }) {
-      pauseItem.state = Defaults[.ignoreEvents] ? .on : .off
+      pauseItem.state = Clipboard.RecordingState.current != .recording ? .on : .off
     }
     statusItem.menu = statusMenu
     statusItem.button?.performClick(nil)
@@ -213,7 +221,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc
   private func togglePauseFromMenu() {
-    Defaults[.ignoreEvents].toggle()
+    Clipboard.RecordingState.togglePause()
   }
 
   @objc

@@ -1,7 +1,7 @@
 import AppKit
 
 struct Accessibility {
-  private static var allowed: Bool { AXIsProcessTrustedWithOptions(nil) }
+  static var allowed: Bool { AXIsProcessTrusted() }
 
   static func check() {
     guard !allowed else {

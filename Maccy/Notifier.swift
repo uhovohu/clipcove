@@ -4,7 +4,7 @@ import UserNotifications
 class Notifier {
   nonisolated private static var center: UNUserNotificationCenter { UNUserNotificationCenter.current() }
 
-  static func authorize() {
+  nonisolated static func authorize() {
     center.requestAuthorization(options: [.alert, .sound]) { _, error in
       if error != nil {
         NSLog("Failed to authorize notifications: \(String(describing: error))")
@@ -12,12 +12,13 @@ class Notifier {
     }
   }
 
-  static func notify(body: String?, sound: NSSound?) {
-    guard let body else { return }
-
-    authorize()
-
+  static func notify(sound: NSSound?) {
     center.getNotificationSettings { settings in
+      if settings.authorizationStatus == .notDetermined {
+        authorize()
+        return
+      }
+
       guard (settings.authorizationStatus == .authorized) ||
             (settings.authorizationStatus == .provisional) else { return }
 
@@ -26,7 +27,7 @@ class Notifier {
 
       let content = UNMutableNotificationContent()
       if isAlertEnabled {
-        content.body = body
+        content.body = NSLocalizedString("notification_copied", comment: "")
       }
 
       let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

@@ -341,20 +341,50 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     return apps.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
-  private var isFiltered: Bool {
-    !searchQuery.isEmpty || selectedCategory != .all || !filter.isEmpty
+  var canReorderPins: Bool {
+    selectedCategory == .all && searchQuery.isEmpty && filter.isEmpty
   }
+
+  private var isFiltered: Bool {
+    !canReorderPins
+  }
+
+  @ObservationIgnored
+  private var appliedSearchQuery: String = ""
+  @ObservationIgnored
+  private var hasPendingSearchUpdate = false
 
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
       guard searchQuery != previousSearchQuery else { return }
-      throttler.throttle { [self] in
-        applyFilterChange()
+      hasPendingSearchUpdate = true
+      if searchQuery.isEmpty {
+        flushSearchIfNeeded()
+        return
+      }
+      throttler.throttle { [weak self] in
+        self?.flushSearchIfNeeded()
       }
     }
   }
 
+  @MainActor
+  func flushSearchIfNeeded() {
+    guard hasPendingSearchUpdate || appliedSearchQuery != searchQuery else { return }
+    throttler.cancel()
+    hasPendingSearchUpdate = false
+    applyFilterChange()
+  }
+
+  func cancelPendingSearch() {
+    throttler.cancel()
+    hasPendingSearchUpdate = false
+  }
+
   private func applyFilterChange() {
+    throttler.cancel()
+    hasPendingSearchUpdate = false
+    appliedSearchQuery = searchQuery
     updateFilteredItems()
     if !isFiltered {
       AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
@@ -476,21 +506,23 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func limitHistorySize(to maxSize: Int) {
     if allUnpinnedItems.count >= maxSize {
-      allUnpinnedItems[maxSize...].forEach(delete)
+      allUnpinnedItems[maxSize...].forEach { _ = delete($0) }
     }
   }
 
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
-    logger.info("Inserting item with id '\(item.title)'")
+    logger.info("Inserting history item")
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
+    try Storage.shared.context.save()
   }
 
   @discardableResult
   @MainActor
   func add(_ item: HistoryItem) -> HistoryItemDecorator {
+    let isFromMaccy = item.fromMaccy
+
     if #available(macOS 15.0, *) {
       try? History.shared.insertIntoStorage(item)
     } else {
@@ -507,10 +539,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       item.numberOfCopies += existingHistoryItem.numberOfCopies
       item.pin = existingHistoryItem.pin
       item.title = existingHistoryItem.title
-      if !item.fromMaccy {
+      if isFromMaccy || item.application == nil {
         item.application = existingHistoryItem.application
       }
-      logger.info("Removing duplicate item '\(item.title)'")
+      logger.info("Removing duplicate history item")
       if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
         cleanup(existingDecorator)
         allUnpinnedItems.removeAll { $0 == existingDecorator }
@@ -521,7 +553,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       deleteFromStorage(existingHistoryItem)
     } else {
       Task {
-        Notifier.notify(body: item.title, sound: .write)
+        Notifier.notify(sound: .write)
       }
     }
 
@@ -562,30 +594,71 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     logger.info("\(msg) Before: \(dataCounts())")
-    try? block()
-    logger.info("\(msg) After: \(dataCounts())")
+    defer {
+      logger.info("\(msg) After: \(dataCounts())")
+    }
+    try block()
+  }
+
+  @MainActor
+  private func reloadAfterStorageFailure() {
+    Storage.shared.context.rollback()
+    do {
+      let descriptor = FetchDescriptor<HistoryItem>()
+      let results = try Storage.shared.context.fetch(descriptor)
+      let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
+      allPinnedItems.forEach(cleanup)
+      allUnpinnedItems.forEach(cleanup)
+      pinManager.load(from: decorators)
+      allUnpinnedItems = decorators.filter(\.isUnpinned)
+      if isFiltered {
+        updateFilteredItems()
+      } else {
+        filteredPinnedItems = allPinnedItems
+        filteredUnpinnedItems = allUnpinnedItems
+      }
+      sessionLog.removeAll()
+      updateShortcuts()
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+      AppState.shared.popup.needsResize = true
+    } catch {
+      logger.error("Failed to reload history after storage error: \(String(reflecting: error))")
+    }
   }
 
   @MainActor
   func clear() {
-    withLogging("Clearing history") {
-      allUnpinnedItems.forEach(cleanup)
-      allUnpinnedItems.removeAll()
-      filteredUnpinnedItems.removeAll()
-      sessionLog.removeValues { $0.pin == nil }
+    let sessionKeysToRemove = sessionLog.compactMap { key, value in
+      value.pin == nil ? key : nil
+    }
 
-      try? Storage.shared.context.transaction {
-        try? Storage.shared.context.delete(
-          model: HistoryItem.self,
-          where: #Predicate { $0.pin == nil }
-        )
-        try? Storage.shared.context.delete(
-          model: HistoryItemContent.self,
-          where: #Predicate { $0.item?.pin == nil }
-        )
+    do {
+      try withLogging("Clearing history") {
+        let context = Storage.shared.context
+        try context.transaction {
+          try context.delete(
+            model: HistoryItem.self,
+            where: #Predicate { $0.pin == nil }
+          )
+          try context.delete(
+            model: HistoryItemContent.self,
+            where: #Predicate { $0.item?.pin == nil }
+          )
+        }
+        context.processPendingChanges()
+        try context.save()
       }
-      Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+    } catch {
+      logger.error("Failed to clear history: \(String(reflecting: error))")
+      reloadAfterStorageFailure()
+      return
+    }
+
+    allUnpinnedItems.forEach(cleanup)
+    allUnpinnedItems.removeAll()
+    filteredUnpinnedItems.removeAll()
+    for key in sessionKeysToRemove {
+      sessionLog.removeValue(forKey: key)
     }
 
     Clipboard.shared.clear()
@@ -597,16 +670,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func clearAll() {
-    withLogging("Clearing all history") {
-      allPinnedItems.forEach(cleanup)
-      allUnpinnedItems.forEach(cleanup)
-      allUnpinnedItems.removeAll()
-      filteredPinnedItems.removeAll()
-      filteredUnpinnedItems.removeAll()
-      pinManager.removeAll()
-      sessionLog.removeAll()
-
-      do {
+    do {
+      try withLogging("Clearing all history") {
         let context = Storage.shared.context
         try context.transaction {
           // Bulk deletion cannot remove children with live inverse relationships.
@@ -617,12 +682,22 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
           try context.delete(model: HistoryItem.self)
           try context.delete(model: HistoryItemContent.self)
         }
-      } catch {
-        logger.error("Failed to clear storage: \(String(reflecting: error))")
+        context.processPendingChanges()
+        try context.save()
       }
-      Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+    } catch {
+      logger.error("Failed to clear storage: \(String(reflecting: error))")
+      reloadAfterStorageFailure()
+      return
     }
+
+    allPinnedItems.forEach(cleanup)
+    allUnpinnedItems.forEach(cleanup)
+    allUnpinnedItems.removeAll()
+    filteredPinnedItems.removeAll()
+    filteredUnpinnedItems.removeAll()
+    pinManager.removeAll()
+    sessionLog.removeAll()
 
     Clipboard.shared.clear()
     AppState.shared.popup.close()
@@ -631,18 +706,27 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
 
+  @discardableResult
   @MainActor
-  func delete(_ item: HistoryItemDecorator?) {
-    guard let item else { return }
+  func delete(_ item: HistoryItemDecorator?) -> Bool {
+    guard let item else { return false }
 
-    cleanup(item)
-    withLogging("Removing history item") {
-      deleteFromStorage(item.item)
-      Storage.shared.context.processPendingChanges()
-      try? Storage.shared.context.save()
+    let pin = item.item.pin
+    do {
+      try withLogging("Removing history item") {
+        let context = Storage.shared.context
+        deleteFromStorage(item.item)
+        context.processPendingChanges()
+        try context.save()
+      }
+    } catch {
+      logger.error("Failed to delete history item: \(String(reflecting: error))")
+      reloadAfterStorageFailure()
+      return false
     }
 
-    pinManager.remove(item)
+    cleanup(item)
+    pinManager.remove(item, pin: pin)
     allUnpinnedItems.removeAll { $0 == item }
     filteredPinnedItems.removeAll { $0 == item }
     filteredUnpinnedItems.removeAll { $0 == item }
@@ -653,6 +737,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Task {
       AppState.shared.popup.needsResize = true
     }
+    return true
   }
 
   @MainActor
@@ -684,11 +769,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
+    let targetApplication = AppState.shared.appDelegate?.popover.previousApplication
+
     if modifierFlags.isEmpty {
       AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      let copiedChangeCount = Clipboard.shared.copy(
+        item.item,
+        removeFormatting: Defaults[.removeFormattingByDefault]
+      )
       if Defaults[.pasteByDefault] {
-        Clipboard.shared.paste()
+        Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       }
     } else {
       switch HistoryItemAction(modifierFlags) {
@@ -697,12 +787,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         Clipboard.shared.copy(item.item)
       case .paste:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item)
-        Clipboard.shared.paste()
+        let copiedChangeCount = Clipboard.shared.copy(item.item)
+        Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .pasteWithoutFormatting:
         AppState.shared.popup.close()
-        Clipboard.shared.copy(item.item, removeFormatting: true)
-        Clipboard.shared.paste()
+        let copiedChangeCount = Clipboard.shared.copy(item.item, removeFormatting: true)
+        Clipboard.shared.paste(to: targetApplication, expectedChangeCount: copiedChangeCount)
       case .unknown:
         return
       }
@@ -740,7 +830,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func movePin(from source: IndexSet, to destination: Int) {
-    guard searchQuery.isEmpty else { return }
+    guard canReorderPins else { return }
     pinManager.move(from: source, to: destination)
   }
 
