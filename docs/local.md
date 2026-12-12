@@ -1,4 +1,4 @@
-# Clipcove 本地维护说明
+# Clipcove 维护说明
 
 Clipcove（剪贴湾）基于 [Maccy](https://github.com/p0deje/Maccy) 2.8.0 独立维护。沿用 MIT 许可证，关于窗口保留原作者署名。
 
@@ -31,9 +31,7 @@ Clipcove（剪贴湾）基于 [Maccy](https://github.com/p0deje/Maccy) 2.8.0 独
 ./build-app.sh --install
 ```
 
-- Release 编译，用钥匙串里的自签名证书「Nook Local Signing」签名，装到 `/Applications/Clipcove.app` 并启动；不带 `--install` 只编译
-- 证书固定，重新编译后辅助功能权限不用重新授权；换了证书就要到「系统设置 → 隐私与安全性 → 辅助功能」重新给 Clipcove 打勾
-- 证书丢了重建：用 openssl 生成带 `codeSigning` 用途的自签名证书，`security import` 进登录钥匙串，再用 `security add-trusted-cert -r trustRoot -p codeSign` 设为信任（会弹密码框）
+- Release 编译，用钥匙串里的本机自签名证书签名，装到 `/Applications/Clipcove.app` 并启动；不带 `--install` 只编译
 
 ## 发布
 
@@ -46,13 +44,6 @@ xcodebuild -project Clipcove.xcodeproj -scheme Clipcove -configuration Release -
 
 - 打 DMG：建一个目录，放入 `Clipcove.app` 和指向 `/Applications` 的替身，`hdiutil create -volname "Clipcove x.y.z" -srcfolder 目录 -fs HFS+ -format UDZO Clipcove-x.y.z.dmg`
 - `gh release create vx.y.z Clipcove-x.y.z.dmg`；没有开发者证书，用户首次打开要跑 README 里的 `xattr` 命令
-
-## 数据
-
-- 沙盒容器：`~/Library/Containers/com.uhovohu.Clipcove/`
-- 历史库：容器内 `Data/Library/Application Support/Clipcove/Storage.sqlite`
-- 设置：容器内 `Data/Library/Preferences/com.uhovohu.Clipcove.plist`
-- 从 Maccy 迁移过一次（历史库和设置）；Maccy 的旧容器 `~/Library/Containers/org.p0deje.Maccy/` 留作备份
 
 ## 上游
 
